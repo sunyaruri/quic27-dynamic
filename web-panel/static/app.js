@@ -15,6 +15,7 @@
     statusInterval: null,
     scenarioPresets: null,
     logPollInterval: null,
+    logSocket: null,
     terminal: null, // xterm.js terminal instance
     terminalSocket: null, // WebSocket for shell
     terminalConnected: false,
@@ -798,6 +799,7 @@
 
   async function loadLogs(container, tail = 50) {
     const result = await apiRequest(`/api/logs/${container}?tail=${tail}`);
+    if (state.logSocket) return; // a live socket owns the log view
 
     if (result.success && result.data && result.data.logs) {
       const logs = result.data.logs;
@@ -826,20 +828,51 @@
     }
   }
 
+  // Live logs are pushed over a WebSocket; 2 s polling is only the fallback if it drops.
   function startLogPolling() {
     stopLogPolling();
-    state.logPollInterval = setInterval(() => {
-      if (state.token && state.currentContainer && state.logStreamEnabled) {
-        loadLogs(state.currentContainer, 50);
-      }
-    }, 2000); // Poll every 2 seconds
+    if (!state.token || !state.currentContainer || !state.logStreamEnabled)
+      return;
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const socket = new WebSocket(
+      `${protocol}//${window.location.host}/api/ws/logs/${state.currentContainer}?token=${state.token}`,
+    );
+    state.logSocket = socket;
+    socket.onopen = () => clearLogs();
+    socket.onmessage = (event) => {
+      const msg = JSON.parse(event.data);
+      if (msg.type !== "log") return;
+      appendLogLine(formatLogLine(msg.line));
+      if (state.autoScroll) scrollToBottom();
+    };
+    socket.onclose = () => {
+      if (state.logSocket !== socket) return; // closed on purpose by stopLogPolling
+      state.logSocket = null;
+      state.logPollInterval = setInterval(() => {
+        if (state.token && state.currentContainer && state.logStreamEnabled) {
+          loadLogs(state.currentContainer, 50);
+        }
+      }, 2000);
+    };
   }
 
   function stopLogPolling() {
+    const socket = state.logSocket;
+    state.logSocket = null;
+    if (socket) socket.close();
     if (state.logPollInterval) {
       clearInterval(state.logPollInterval);
       state.logPollInterval = null;
     }
+  }
+
+  // Docker prefixes each streamed line with an RFC3339Nano timestamp; show local HH:MM:SS.mmm.
+  function formatLogLine(line) {
+    const space = line.indexOf(" ");
+    const time = new Date(line.slice(0, space).replace(/(\.\d{3})\d*/, "$1"));
+    if (space < 0 || isNaN(time)) return line;
+    const ms = String(time.getMilliseconds()).padStart(3, "0");
+    return `${time.toLocaleTimeString("en-GB")}.${ms} ${line.slice(space + 1)}`;
   }
 
   function renderLogs(logs) {

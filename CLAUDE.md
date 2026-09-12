@@ -111,9 +111,13 @@ script training tidak ada. Tanpa model, sensor jalan tanpa prediksi (runner hany
 ### Web panel — `web-panel/`
 - **FastAPI + uvicorn** (`app.py`) + Docker SDK + `docker compose -p quic27` via subprocess; UI di
   `static/` (`app.js`). Port dari `.env` (`WEB_PANEL_PORT`).
-- Belum sinkron dengan compose: default masih `my-quic-client/server`, `/api/start` jalankan
-  `sudo service docker restart` lalu `compose up` semua service, env `STEER_MODE/ENABLE_4G/SEED`
-  tidak diteruskan, `/api/lstm/*` baca path/kolom yang salah.
+- Jangan panggil Docker SDK (sync) langsung di `async def`: itu memblokir event loop dan
+  membekukan seluruh panel. Endpoint yang berat di Docker/file ditulis sebagai `def` (FastAPI
+  threadpool). Log live di-push via `/api/ws/logs/*` (thread pembaca + `asyncio.Queue`); polling
+  2 s di frontend hanya cadangan. Ukur ulang dengan `web-panel/bench_latency.py`.
+- Belum sinkron dengan compose: default masih `my-quic-client/server`, `/api/start` masih
+  `compose up` semua service, env `STEER_MODE/ENABLE_4G/SEED` tidak diteruskan, `/api/lstm/*`
+  baca path/kolom yang salah.
 - Keamanan: `.env` ikut di repo (identik `.env.example`), `/api/debug` tanpa auth dan
   mengembalikan header Authorization, CORS `*` + credentials.
 - Akan dikerjakan lebih lanjut — cek ulang kode sebelum mengasumsikan fitur.
