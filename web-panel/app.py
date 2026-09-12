@@ -11,25 +11,29 @@ import json
 import secrets
 import logging
 import uuid
-import fcntl
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Optional, List, Dict, Any
+from typing import List, Dict, Any
 
 # Configure logging
 LOG_DIR = Path(__file__).parent
 logging.basicConfig(
     level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-    handlers=[
-        logging.FileHandler(LOG_DIR / 'web-panel.log'),
-        logging.StreamHandler()
-    ]
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    handlers=[logging.FileHandler(LOG_DIR / "web-panel.log"), logging.StreamHandler()],
 )
 logger = logging.getLogger(__name__)
 
 import docker
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect, status, Depends, Request
+from fastapi import (
+    FastAPI,
+    HTTPException,
+    WebSocket,
+    WebSocketDisconnect,
+    status,
+    Depends,
+    Request,
+)
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -131,7 +135,9 @@ def verify_session_token(token: str) -> bool:
     return True
 
 
-async def require_auth(credentials: HTTPAuthorizationCredentials = Depends(security)) -> bool:
+async def require_auth(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+) -> bool:
     """Check if request is authenticated - Dependency for FastAPI"""
     if not credentials or not credentials.credentials:
         logger.warning("Auth failed: No credentials provided")
@@ -155,7 +161,9 @@ def get_container_status(container_name: str) -> Dict[str, Any]:
         ip_addresses = []
         if container.status == "running":
             try:
-                networks = container.attrs.get("NetworkSettings", {}).get("Networks", {})
+                networks = container.attrs.get("NetworkSettings", {}).get(
+                    "Networks", {}
+                )
                 for network_name, network_info in networks.items():
                     ipv4 = network_info.get("IPAddress", "")
                     ipv6 = network_info.get("GlobalIPv6Address", "")
@@ -205,7 +213,14 @@ def get_all_statuses() -> Dict[str, Any]:
 
 def get_network_status() -> Dict[str, Any]:
     """Get status of Docker networks"""
-    networks = ["leftnet0", "rightnet0", "leftnet1", "rightnet1", "leftnet2", "rightnet2"]
+    networks = [
+        "leftnet0",
+        "rightnet0",
+        "leftnet1",
+        "rightnet1",
+        "leftnet2",
+        "rightnet2",
+    ]
     result = {}
     for net in networks:
         try:
@@ -231,7 +246,12 @@ async def stream_logs(container_name: str, websocket: WebSocket):
 
         if container.status != "running":
             await websocket.send_text(
-                json.dumps({"type": "error", "message": f"Container {container_name} is not running"})
+                json.dumps(
+                    {
+                        "type": "error",
+                        "message": f"Container {container_name} is not running",
+                    }
+                )
             )
             return
 
@@ -252,7 +272,9 @@ async def stream_logs(container_name: str, websocket: WebSocket):
             if line is None:
                 break
             try:
-                await websocket.send_text(json.dumps({"type": "log", "line": line.strip()}))
+                await websocket.send_text(
+                    json.dumps({"type": "log", "line": line.strip()})
+                )
             except Exception as e:
                 logger.warning(f"WebSocket send error: {e}")
                 break
@@ -260,7 +282,9 @@ async def stream_logs(container_name: str, websocket: WebSocket):
     except docker.errors.NotFound:
         logger.error(f"Container {container_name} not found")
         await websocket.send_text(
-            json.dumps({"type": "error", "message": f"Container {container_name} not found"})
+            json.dumps(
+                {"type": "error", "message": f"Container {container_name} not found"}
+            )
         )
     except Exception as e:
         logger.error(f"Error in stream_logs: {e}")
@@ -325,7 +349,7 @@ async def app_js():
 @app.post("/api/login")
 async def login(request: LoginRequest):
     """Authenticate and return session token"""
-    logger.info(f"Login attempt received")
+    logger.info("Login attempt received")
     if verify_password(request.password):
         token = create_session_token()
         sessions[token] = datetime.now() + timedelta(minutes=SESSION_EXPIRE_MINUTES)
@@ -379,9 +403,12 @@ async def start_simulation(
     logger.info("Step 1: Restarting Docker service...")
     steps_completed.append("Restarting Docker service...")
     restart_result = await asyncio.create_subprocess_exec(
-        "sudo", "service", "docker", "restart",
+        "sudo",
+        "service",
+        "docker",
+        "restart",
         stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE
+        stderr=asyncio.subprocess.PIPE,
     )
     await restart_result.wait()
     # Wait for Docker to be ready after restart
@@ -394,29 +421,34 @@ async def start_simulation(
         steps_completed.append("✓ Docker is running")
     except Exception as e:
         errors.append(f"Docker is not running after restart: {e}")
-        return {"success": False, "error": "Docker failed to start after restart", "steps": steps_completed, "errors": errors}
+        return {
+            "success": False,
+            "error": "Docker failed to start after restart",
+            "steps": steps_completed,
+            "errors": errors,
+        }
 
     # Step 3: Stop and remove old containers
     logger.info("Step 3: Stopping old containers...")
     down_result = await run_compose_command(
-        ["docker", "compose", "-p", COMPOSE_PROJECT, "down", "--remove-orphans"],
-        {}
+        ["docker", "compose", "-p", COMPOSE_PROJECT, "down", "--remove-orphans"], {}
     )
     if down_result["success"]:
         steps_completed.append("✓ Old containers removed")
     else:
-        errors.append(f"Warning: down command had issues: {down_result.get('stderr', '')}")
+        errors.append(
+            f"Warning: down command had issues: {down_result.get('stderr', '')}"
+        )
 
     # Step 4: Prune networks
     logger.info("Step 4: Pruning Docker networks...")
-    prune_result = await run_compose_command(
-        ["docker", "network", "prune", "-f"],
-        {}
-    )
+    prune_result = await run_compose_command(["docker", "network", "prune", "-f"], {})
     if prune_result["success"]:
         steps_completed.append("✓ Networks pruned")
     else:
-        errors.append(f"Warning: network prune had issues: {prune_result.get('stderr', '')}")
+        errors.append(
+            f"Warning: network prune had issues: {prune_result.get('stderr', '')}"
+        )
 
     # Step 5: Check and build missing images (like run.sh does)
     images_needed = {
@@ -425,22 +457,28 @@ async def start_simulation(
         "quic-network-simulator-sim2:local": "sim2",
         request.client: "client",
         "client0:local": "client0",
-        request.server: "server"
+        request.server: "server",
     }
 
-    existing_images = [img.tags[0] if img.tags else "" for img in docker_client.images.list()]
+    existing_images = [
+        img.tags[0] if img.tags else "" for img in docker_client.images.list()
+    ]
     for image_name, service in images_needed.items():
         if image_name not in existing_images:
             logger.info(f"Building missing image: {image_name} ({service})")
             build_result = await run_compose_command(
-                ["docker", "compose", "-p", COMPOSE_PROJECT, "build", service],
-                env
+                ["docker", "compose", "-p", COMPOSE_PROJECT, "build", service], env
             )
             if build_result["success"]:
                 steps_completed.append(f"Built {image_name}")
             else:
                 errors.append(f"Failed to build {image_name}")
-                return {"success": False, "error": f"Failed to build {image_name}", "steps": steps_completed, "errors": errors}
+                return {
+                    "success": False,
+                    "error": f"Failed to build {image_name}",
+                    "steps": steps_completed,
+                    "errors": errors,
+                }
 
     # Step 6: Create logs directories
     logger.info("Step 6: Creating logs directories...")
@@ -452,8 +490,7 @@ async def start_simulation(
     # Step 7: Start containers with docker compose up
     logger.info("Step 7: Starting containers with docker compose up...")
     start_result = await run_compose_command(
-        ["docker", "compose", "-p", COMPOSE_PROJECT, "up", "-d"],
-        env
+        ["docker", "compose", "-p", COMPOSE_PROJECT, "up", "-d"], env
     )
 
     if not start_result["success"]:
@@ -462,7 +499,7 @@ async def start_simulation(
             "success": False,
             "error": "Failed to start containers",
             "steps": steps_completed,
-            "errors": errors + [start_result.get("stderr", "Unknown error")]
+            "errors": errors + [start_result.get("stderr", "Unknown error")],
         }
 
     steps_completed.append("Containers started")
@@ -540,10 +577,15 @@ async def get_logs(
         if isinstance(logs, bytes):
             logs = logs.decode("utf-8", errors="replace")
 
-        log_lines = len(logs.split('\n')) if logs else 0
+        log_lines = len(logs.split("\n")) if logs else 0
         logger.info(f"Retrieved {log_lines} log lines for {container_name}")
 
-        return {"success": True, "logs": logs, "container": container_name, "lines": log_lines}
+        return {
+            "success": True,
+            "logs": logs,
+            "container": container_name,
+            "lines": log_lines,
+        }
     except docker.errors.NotFound:
         logger.error(f"Container {container_name} not found")
         return {"success": False, "error": f"Container {container_name} not found"}
@@ -565,7 +607,7 @@ async def websocket_logs(websocket: WebSocket, container_name: str):
     # Check auth token from query param
     token = websocket.query_params.get("token")
     if not token or not verify_session_token(token):
-        logger.warning(f"Unauthorized WebSocket connection attempt")
+        logger.warning("Unauthorized WebSocket connection attempt")
         await websocket.close(code=1008, reason="Unauthorized")
         return
 
@@ -602,7 +644,7 @@ async def websocket_shell(websocket: WebSocket, container_name: str):
     # Check auth token from query param
     token = websocket.query_params.get("token")
     if not token or not verify_session_token(token):
-        logger.warning(f"Unauthorized shell connection attempt")
+        logger.warning("Unauthorized shell connection attempt")
         await websocket.close(code=1008, reason="Unauthorized")
         return
 
@@ -611,7 +653,9 @@ async def websocket_shell(websocket: WebSocket, container_name: str):
         container = docker_client.containers.get(container_name)
         if container.status != "running":
             await websocket.accept()
-            await websocket.send_json({"type": "error", "data": f"Container {container_name} is not running"})
+            await websocket.send_json(
+                {"type": "error", "data": f"Container {container_name} is not running"}
+            )
             await websocket.close()
             return
     except docker.errors.NotFound:
@@ -644,22 +688,19 @@ async def websocket_shell(websocket: WebSocket, container_name: str):
         # Start docker exec with PTY - use -it flag for interactive TTY
         cmd = ["docker", "exec", "-it", container_name, "bash", "-l"]
         proc = subprocess.Popen(
-            cmd,
-            stdin=slave_fd,
-            stdout=slave_fd,
-            stderr=slave_fd,
-            close_fds=True
+            cmd, stdin=slave_fd, stdout=slave_fd, stderr=slave_fd, close_fds=True
         )
         os.close(slave_fd)
         logger.info(f"docker exec process started: pid={proc.pid}")
 
-        from asyncio import Queue
         import queue as thread_queue
+
         output_queue = thread_queue.Queue()
 
         def read_from_pty():
             """Run in thread: read from PTY"""
             import select
+
             while running:
                 try:
                     r, _, _ = select.select([master_fd], [], [], 0.1)
@@ -667,19 +708,22 @@ async def websocket_shell(websocket: WebSocket, container_name: str):
                         try:
                             data = os.read(master_fd, 4096)
                             if data:
-                                logger.info(f"Received {len(data)} bytes from {container_name}")
+                                logger.info(
+                                    f"Received {len(data)} bytes from {container_name}"
+                                )
                                 output_queue.put(data)
                             else:
                                 logger.info(f"PTY closed for {container_name}")
                                 break
                         except OSError:
                             break
-                except Exception as e:
+                except Exception:
                     if not running:
                         break
 
         # Start read thread
         import threading
+
         read_thread = threading.Thread(target=read_from_pty, daemon=True)
         read_thread.start()
         logger.info(f"Read thread started for {container_name}")
@@ -692,8 +736,12 @@ async def websocket_shell(websocket: WebSocket, container_name: str):
                     try:
                         # Use get_nowait and sleep for polling
                         data = output_queue.get_nowait()
-                        logger.info(f"Forwarding {len(data)} bytes to WebSocket for {container_name}")
-                        await websocket.send_text(data.decode("utf-8", errors="replace"))
+                        logger.info(
+                            f"Forwarding {len(data)} bytes to WebSocket for {container_name}"
+                        )
+                        await websocket.send_text(
+                            data.decode("utf-8", errors="replace")
+                        )
                     except thread_queue.Empty:
                         await asyncio.sleep(0.01)
                     except Exception as e:
@@ -716,7 +764,7 @@ async def websocket_shell(websocket: WebSocket, container_name: str):
                         logger.info(f"Sending {len(data)} bytes to {container_name}")
                         os.write(master_fd, data.encode())
             except WebSocketDisconnect:
-                logger.info(f"WebSocket disconnected")
+                logger.info("WebSocket disconnected")
             except Exception as e:
                 logger.debug(f"WebSocket receive error: {e}")
             finally:
@@ -727,8 +775,7 @@ async def websocket_shell(websocket: WebSocket, container_name: str):
         receive_task = asyncio.create_task(receive_from_websocket())
 
         done, pending = await asyncio.wait(
-            [forward_task, receive_task],
-            return_when=asyncio.FIRST_COMPLETED
+            [forward_task, receive_task], return_when=asyncio.FIRST_COMPLETED
         )
 
         for task in pending:
@@ -743,6 +790,7 @@ async def websocket_shell(websocket: WebSocket, container_name: str):
     except Exception as e:
         logger.error(f"Shell error for {container_name}: {e}")
         import traceback
+
         logger.error(traceback.format_exc())
         try:
             await websocket.send_json({"type": "error", "data": str(e)})
@@ -770,10 +818,7 @@ async def websocket_shell(websocket: WebSocket, container_name: str):
 
 
 @app.post("/api/logout")
-async def logout(
-    request: Request,
-    depends: bool = Depends(require_auth)
-):
+async def logout(request: Request, depends: bool = Depends(require_auth)):
     """Logout and invalidate session token"""
     # Get token from Authorization header
     auth_header = request.headers.get("Authorization", "")
@@ -842,12 +887,11 @@ class CleanupRequest(BaseModel):
 
 
 @app.post("/api/build")
-async def build_images(
-    request: BuildRequest,
-    depends: bool = Depends(require_auth)
-):
+async def build_images(request: BuildRequest, depends: bool = Depends(require_auth)):
     """Build Docker images"""
-    logger.info(f"Building images: target={request.target}, go_binaries={request.go_binaries}")
+    logger.info(
+        f"Building images: target={request.target}, go_binaries={request.go_binaries}"
+    )
 
     targets = {
         "all": ["sim", "sim-1", "sim2", "client", "client0", "server"],
@@ -870,9 +914,10 @@ async def build_images(
 
         # Check if Go is installed
         go_check = await asyncio.create_subprocess_exec(
-            "go", "version",
+            "go",
+            "version",
             stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE
+            stderr=asyncio.subprocess.PIPE,
         )
         await go_check.wait()
 
@@ -895,53 +940,70 @@ async def build_images(
                     logger.info(f"Building {go_target} Go binaries...")
                     for binary in ["quic-client", "quic-server"]:
                         build_result = await asyncio.create_subprocess_exec(
-                            "go", "build", "-o", binary, f"{binary}.go",
+                            "go",
+                            "build",
+                            "-o",
+                            binary,
+                            f"{binary}.go",
                             cwd=BASE_DIR / "my-quic-client",
                             stdout=asyncio.subprocess.PIPE,
-                            stderr=asyncio.subprocess.PIPE
+                            stderr=asyncio.subprocess.PIPE,
                         )
                         stdout, stderr = await build_result.communicate()
                         if build_result.returncode == 0:
                             steps_completed.append(f"✓ Built my-quic-client/{binary}")
                         else:
-                            errors.append(f"Failed to build my-quic-client/{binary}: {stderr.decode()}")
+                            errors.append(
+                                f"Failed to build my-quic-client/{binary}: {stderr.decode()}"
+                            )
 
                 elif go_target == "client0":
                     # Build client0 binary
                     logger.info(f"Building {go_target} Go binary...")
                     build_result = await asyncio.create_subprocess_exec(
-                        "go", "build", "-o", "quic-client", "main.go",
+                        "go",
+                        "build",
+                        "-o",
+                        "quic-client",
+                        "main.go",
                         cwd=BASE_DIR / "client0",
                         stdout=asyncio.subprocess.PIPE,
-                        stderr=asyncio.subprocess.PIPE
+                        stderr=asyncio.subprocess.PIPE,
                     )
                     stdout, stderr = await build_result.communicate()
                     if build_result.returncode == 0:
-                        steps_completed.append(f"✓ Built client0/quic-client")
+                        steps_completed.append("✓ Built client0/quic-client")
                     else:
-                        errors.append(f"Failed to build client0/quic-client: {stderr.decode()}")
+                        errors.append(
+                            f"Failed to build client0/quic-client: {stderr.decode()}"
+                        )
 
                 elif go_target == "server":
                     # Build server binary
                     logger.info(f"Building {go_target} Go binary...")
                     build_result = await asyncio.create_subprocess_exec(
-                        "go", "build", "-o", "quic-server", "main.go",
+                        "go",
+                        "build",
+                        "-o",
+                        "quic-server",
+                        "main.go",
                         cwd=BASE_DIR / request.server,
                         stdout=asyncio.subprocess.PIPE,
-                        stderr=asyncio.subprocess.PIPE
+                        stderr=asyncio.subprocess.PIPE,
                     )
                     stdout, stderr = await build_result.communicate()
                     if build_result.returncode == 0:
                         steps_completed.append(f"✓ Built {request.server}/quic-server")
                     else:
-                        errors.append(f"Failed to build {request.server}/quic-server: {stderr.decode()}")
+                        errors.append(
+                            f"Failed to build {request.server}/quic-server: {stderr.decode()}"
+                        )
 
     # Step 2: Build Docker images
     for target in targets_to_build:
         logger.info(f"Building {target}...")
         result = await run_compose_command(
-            ["docker", "compose", "-p", COMPOSE_PROJECT, "build", target],
-            {}
+            ["docker", "compose", "-p", COMPOSE_PROJECT, "build", target], {}
         )
         results.append({target: result})
         if not result["success"]:
@@ -949,7 +1011,7 @@ async def build_images(
             return {
                 "success": False,
                 "error": f"Failed to build {target}",
-                "details": result
+                "details": result,
             }
 
     logger.info("Build completed successfully")
@@ -958,14 +1020,13 @@ async def build_images(
         "message": f"Built {', '.join(targets_to_build)} successfully",
         "results": results,
         "steps": steps_completed,
-        "errors": errors if errors else None
+        "errors": errors if errors else None,
     }
 
 
 @app.post("/api/build-go")
 async def build_go_binaries(
-    request: GoBuildRequest,
-    depends: bool = Depends(require_auth)
+    request: GoBuildRequest, depends: bool = Depends(require_auth)
 ):
     """Build Go binaries locally only (without building Docker images)"""
     logger.info(f"Building Go binaries: target={request.target}")
@@ -975,16 +1036,14 @@ async def build_go_binaries(
 
     # Check if Go is installed
     go_check = await asyncio.create_subprocess_exec(
-        "go", "version",
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE
+        "go", "version", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
     )
     await go_check.wait()
 
     if go_check.returncode != 0:
         return {
             "success": False,
-            "error": "Go is not installed. Please install Go to build binaries locally."
+            "error": "Go is not installed. Please install Go to build binaries locally.",
         }
 
     steps_completed.append("Go is installed")
@@ -1004,29 +1063,39 @@ async def build_go_binaries(
             logger.info(f"Building {go_target} Go binaries...")
             for binary in ["quic-client", "quic-server"]:
                 build_result = await asyncio.create_subprocess_exec(
-                    "go", "build", "-o", binary, f"{binary}.go",
+                    "go",
+                    "build",
+                    "-o",
+                    binary,
+                    f"{binary}.go",
                     cwd=BASE_DIR / "my-quic-client",
                     stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.PIPE
+                    stderr=asyncio.subprocess.PIPE,
                 )
                 stdout, stderr = await build_result.communicate()
                 if build_result.returncode == 0:
                     steps_completed.append(f"✓ Built my-quic-client/{binary}")
                 else:
-                    errors.append(f"Failed to build my-quic-client/{binary}: {stderr.decode()}")
+                    errors.append(
+                        f"Failed to build my-quic-client/{binary}: {stderr.decode()}"
+                    )
 
         elif go_target == "client0":
             # Build client0 binary
             logger.info(f"Building {go_target} Go binary...")
             build_result = await asyncio.create_subprocess_exec(
-                "go", "build", "-o", "quic-client", "main.go",
+                "go",
+                "build",
+                "-o",
+                "quic-client",
+                "main.go",
                 cwd=BASE_DIR / "client0",
                 stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE
+                stderr=asyncio.subprocess.PIPE,
             )
             stdout, stderr = await build_result.communicate()
             if build_result.returncode == 0:
-                steps_completed.append(f"✓ Built client0/quic-client")
+                steps_completed.append("✓ Built client0/quic-client")
             else:
                 errors.append(f"Failed to build client0/quic-client: {stderr.decode()}")
 
@@ -1034,16 +1103,22 @@ async def build_go_binaries(
             # Build server binary
             logger.info(f"Building {go_target} Go binary...")
             build_result = await asyncio.create_subprocess_exec(
-                "go", "build", "-o", "quic-server", "main.go",
+                "go",
+                "build",
+                "-o",
+                "quic-server",
+                "main.go",
                 cwd=BASE_DIR / "my-quic-server",
                 stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE
+                stderr=asyncio.subprocess.PIPE,
             )
             stdout, stderr = await build_result.communicate()
             if build_result.returncode == 0:
-                steps_completed.append(f"✓ Built my-quic-server/quic-server")
+                steps_completed.append("✓ Built my-quic-server/quic-server")
             else:
-                errors.append(f"Failed to build my-quic-server/quic-server: {stderr.decode()}")
+                errors.append(
+                    f"Failed to build my-quic-server/quic-server: {stderr.decode()}"
+                )
 
     logger.info("Go binary build completed")
 
@@ -1052,28 +1127,29 @@ async def build_go_binaries(
             "success": True,  # Still return success if some builds worked
             "message": "Go binary build completed with some errors",
             "steps": steps_completed,
-            "errors": errors
+            "errors": errors,
         }
 
     return {
         "success": True,
         "message": "All Go binaries built successfully",
-        "steps": steps_completed
+        "steps": steps_completed,
     }
 
 
 @app.post("/api/restart-sim")
 async def restart_simulator(
-    request: RestartSimRequest,
-    depends: bool = Depends(require_auth)
+    request: RestartSimRequest, depends: bool = Depends(require_auth)
 ):
     """Restart a specific simulator with a new scenario"""
-    logger.info(f"Restarting simulator {request.simulator} with scenario: {request.scenario}")
+    logger.info(
+        f"Restarting simulator {request.simulator} with scenario: {request.scenario}"
+    )
 
     if request.simulator not in ["sim", "sim-1", "sim2"]:
         return {
             "success": False,
-            "error": f"Unknown simulator: {request.simulator}. Use 'sim', 'sim-1', or 'sim2'"
+            "error": f"Unknown simulator: {request.simulator}. Use 'sim', 'sim-1', or 'sim2'",
         }
 
     steps_completed = []
@@ -1083,8 +1159,7 @@ async def restart_simulator(
         # Step 1: Stop the simulator container
         logger.info(f"Stopping {request.simulator}...")
         stop_result = await run_compose_command(
-            ["docker", "compose", "-p", COMPOSE_PROJECT, "stop", request.simulator],
-            {}
+            ["docker", "compose", "-p", COMPOSE_PROJECT, "stop", request.simulator], {}
         )
 
         if stop_result["success"]:
@@ -1093,29 +1168,27 @@ async def restart_simulator(
             errors.append(f"Warning: Failed to stop {request.simulator}")
 
         # Step 2: Update environment variable for the scenario
-        env_var_map = {
-            "sim": "SCENARIO0",
-            "sim-1": "SCENARIO1",
-            "sim2": "SCENARIO2"
-        }
+        env_var_map = {"sim": "SCENARIO0", "sim-1": "SCENARIO1", "sim2": "SCENARIO2"}
         env_var = env_var_map[request.simulator]
 
         # Step 3: Start the simulator with new scenario
         logger.info(f"Starting {request.simulator} with scenario: {request.scenario}")
         start_result = await run_compose_command(
             ["docker", "compose", "-p", COMPOSE_PROJECT, "up", "-d", request.simulator],
-            {env_var: request.scenario}
+            {env_var: request.scenario},
         )
 
         if start_result["success"]:
             steps_completed.append(f"✓ Started {request.simulator} with new scenario")
         else:
-            errors.append(f"Failed to start {request.simulator}: {start_result.get('stderr', 'Unknown error')}")
+            errors.append(
+                f"Failed to start {request.simulator}: {start_result.get('stderr', 'Unknown error')}"
+            )
             return {
                 "success": False,
                 "error": f"Failed to restart {request.simulator}",
                 "steps": steps_completed,
-                "errors": errors
+                "errors": errors,
             }
 
         # Wait a moment for the container to initialize
@@ -1128,7 +1201,7 @@ async def restart_simulator(
             "steps": steps_completed,
             "errors": errors if errors else None,
             "simulator": request.simulator,
-            "scenario": request.scenario
+            "scenario": request.scenario,
         }
 
     except Exception as e:
@@ -1137,14 +1210,13 @@ async def restart_simulator(
             "success": False,
             "error": str(e),
             "steps": steps_completed,
-            "errors": errors
+            "errors": errors,
         }
 
 
 @app.post("/api/cleanup")
 async def cleanup_resources(
-    request: CleanupRequest,
-    depends: bool = Depends(require_auth)
+    request: CleanupRequest, depends: bool = Depends(require_auth)
 ):
     """Clean up Docker resources - matching cleanup.sh exactly"""
     logger.info(f"Cleanup: mode={request.mode}")
@@ -1155,10 +1227,7 @@ async def cleanup_resources(
     if request.mode == "stop":
         # Option 1: Stop containers only
         logger.info("Stopping containers...")
-        result = await run_compose_command(
-            ["docker", "compose", "stop"],
-            {}
-        )
+        result = await run_compose_command(["docker", "compose", "stop"], {})
         if result["success"]:
             steps_completed.append("Containers stopped")
             message = "✓ Containers stopped."
@@ -1168,10 +1237,7 @@ async def cleanup_resources(
     elif request.mode == "down":
         # Option 2: Stop containers and remove volumes
         logger.info("Stopping containers and removing volumes...")
-        result = await run_compose_command(
-            ["docker", "compose", "down", "-v"],
-            {}
-        )
+        result = await run_compose_command(["docker", "compose", "down", "-v"], {})
         if result["success"]:
             steps_completed.append("Containers and volumes removed")
             message = "✓ Containers and volumes removed."
@@ -1181,19 +1247,13 @@ async def cleanup_resources(
     elif request.mode == "prune":
         # Option 3: Stop containers, remove volumes, and prune networks
         logger.info("Full cleanup with network prune...")
-        result1 = await run_compose_command(
-            ["docker", "compose", "down", "-v"],
-            {}
-        )
+        result1 = await run_compose_command(["docker", "compose", "down", "-v"], {})
         if result1["success"]:
             steps_completed.append("Containers and volumes removed")
         else:
             errors.append(result1.get("stderr", ""))
 
-        result2 = await run_compose_command(
-            ["docker", "network", "prune", "-f"],
-            {}
-        )
+        result2 = await run_compose_command(["docker", "network", "prune", "-f"], {})
         if result2["success"]:
             steps_completed.append("Networks pruned")
         else:
@@ -1204,25 +1264,28 @@ async def cleanup_resources(
     elif request.mode == "full":
         # Option 4: Full cleanup including images
         logger.info("Full cleanup including images...")
-        result1 = await run_compose_command(
-            ["docker", "compose", "down", "-v"],
-            {}
-        )
+        result1 = await run_compose_command(["docker", "compose", "down", "-v"], {})
         steps_completed.append("Containers and volumes removed")
 
         # Remove images (ignore errors if they don't exist)
         logger.info("Removing images...")
         result2 = await run_compose_command(
-            ["docker", "rmi", "quic-network-simulator:local", "quic-network-simulator-sim1:local", "quic-network-simulator-sim2:local", "my-quic-client", "client0:local", "my-quic-server"],
-            {}
+            [
+                "docker",
+                "rmi",
+                "quic-network-simulator:local",
+                "quic-network-simulator-sim1:local",
+                "quic-network-simulator-sim2:local",
+                "my-quic-client",
+                "client0:local",
+                "my-quic-server",
+            ],
+            {},
         )
         # Image removal might fail if images don't exist, that's ok
         steps_completed.append("Image removal attempted")
 
-        result3 = await run_compose_command(
-            ["docker", "network", "prune", "-f"],
-            {}
-        )
+        result3 = await run_compose_command(["docker", "network", "prune", "-f"], {})
         if result3["success"]:
             steps_completed.append("Networks pruned")
 
@@ -1234,20 +1297,23 @@ async def cleanup_resources(
 
         # Get containers
         containers_result = await run_compose_command(
-            ["docker", "ps", "-a", "--format", "table {{.Names}}\t{{.Status}}"],
-            {}
+            ["docker", "ps", "-a", "--format", "table {{.Names}}\t{{.Status}}"], {}
         )
 
         # Get images
         images_result = await run_compose_command(
-            ["docker", "images", "--format", "table {{.Repository}}\t{{.Tag}}\t{{.Size}}"],
-            {}
+            [
+                "docker",
+                "images",
+                "--format",
+                "table {{.Repository}}\t{{.Tag}}\t{{.Size}}",
+            ],
+            {},
         )
 
         # Get networks
         networks_result = await run_compose_command(
-            ["docker", "network", "ls", "--format", "table {{.Name}}\t{{.Driver}}"],
-            {}
+            ["docker", "network", "ls", "--format", "table {{.Name}}\t{{.Driver}}"], {}
         )
 
         return {
@@ -1269,7 +1335,7 @@ async def cleanup_resources(
             "message": message,
             "steps": steps_completed,
             "warnings": [e for e in errors if "Warning" in str(e)] if errors else None,
-            "status": get_all_statuses()
+            "status": get_all_statuses(),
         }
     else:
         logger.error(f"Cleanup failed: {errors}")
@@ -1277,7 +1343,7 @@ async def cleanup_resources(
             "success": False,
             "error": message,
             "steps": steps_completed,
-            "errors": errors
+            "errors": errors,
         }
 
 
@@ -1289,13 +1355,14 @@ async def health_check():
 
 @app.get("/api/file-logs/{log_type}")
 async def get_file_logs(
-    log_type: str,
-    depends: bool = Depends(require_auth),
-    tail: int = 100
+    log_type: str, depends: bool = Depends(require_auth), tail: int = 100
 ):
     """Get logs from file system (client.log, server.log, client0.log, or client-server.log)"""
     if log_type not in ["client", "server", "client0", "client-server"]:
-        raise HTTPException(status_code=400, detail="Invalid log type. Use 'client', 'server', 'client0', or 'client-server'")
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid log type. Use 'client', 'server', 'client0', or 'client-server'",
+        )
 
     # Handle special case: client-server log is in /logs/client/server.log
     if log_type == "client-server":
@@ -1310,30 +1377,26 @@ async def get_file_logs(
                 "logs": "",
                 "container": log_type,
                 "lines": 0,
-                "message": f"Log file not found at {log_path}"
+                "message": f"Log file not found at {log_path}",
             }
 
         # Read last N lines from file
-        with open(log_path, 'r', encoding='utf-8', errors='replace') as f:
+        with open(log_path, "r", encoding="utf-8", errors="replace") as f:
             lines = f.readlines()
             # Get last 'tail' lines
             log_lines = lines[-tail:] if len(lines) > tail else lines
-            logs = ''.join(log_lines)
+            logs = "".join(log_lines)
 
         return {
             "success": True,
             "logs": logs,
             "container": log_type,
             "lines": len(log_lines),
-            "file_path": str(log_path)
+            "file_path": str(log_path),
         }
     except Exception as e:
         logger.error(f"Error reading file logs for {log_type}: {e}")
-        return {
-            "success": False,
-            "error": str(e),
-            "container": log_type
-        }
+        return {"success": False, "error": str(e), "container": log_type}
 
 
 @app.get("/api/debug")
@@ -1351,36 +1414,38 @@ async def debug_info(request: Request):
 async def get_lstm_status(depends: bool = Depends(require_auth)):
     """Get LSTM training data collection status"""
     lstm_data_dir = BASE_DIR / "logs" / "lstm-data"
-    
+
     try:
         # Check for training data files
-        training_files = list(lstm_data_dir.glob("*.csv")) if lstm_data_dir.exists() else []
-        
+        training_files = (
+            list(lstm_data_dir.glob("*.csv")) if lstm_data_dir.exists() else []
+        )
+
         total_samples = 0
         handover_events = 0
         latest_file = None
         latest_mtime = 0
-        
+
         for f in training_files:
             mtime = f.stat().st_mtime
             if mtime > latest_mtime:
                 latest_mtime = mtime
                 latest_file = f.name
-            
+
             # Count lines (samples) in file
             try:
-                with open(f, 'r') as file:
+                with open(f, "r") as file:
                     lines = file.readlines()
                     total_samples += len(lines) - 1  # Exclude header
-                    
+
                     # Count handover events (last column = 1)
                     for line in lines[1:]:  # Skip header
-                        parts = line.strip().split(',')
-                        if len(parts) >= 7 and parts[6] == '1':
+                        parts = line.strip().split(",")
+                        if len(parts) >= 7 and parts[6] == "1":
                             handover_events += 1
             except Exception as e:
                 logger.warning(f"Error reading {f}: {e}")
-        
+
         return {
             "success": True,
             "status": "collecting" if training_files else "waiting",
@@ -1389,14 +1454,19 @@ async def get_lstm_status(depends: bool = Depends(require_auth)):
             "handover_events": handover_events,
             "latest_file": latest_file,
             "data_directory": str(lstm_data_dir),
-            "features": ["timestamp", "distance", "rssi", "rssi_trend", "packet_loss_rate", "throughput", "handover"]
+            "features": [
+                "timestamp",
+                "distance",
+                "rssi",
+                "rssi_trend",
+                "packet_loss_rate",
+                "throughput",
+                "handover",
+            ],
         }
     except Exception as e:
         logger.error(f"Error getting LSTM status: {e}")
-        return {
-            "success": False,
-            "error": str(e)
-        }
+        return {"success": False, "error": str(e)}
 
 
 @app.get("/api/lstm/download/{filename}")
@@ -1404,21 +1474,17 @@ async def download_lstm_data(filename: str, depends: bool = Depends(require_auth
     """Download LSTM training data file"""
     lstm_data_dir = BASE_DIR / "logs" / "lstm-data"
     file_path = lstm_data_dir / filename
-    
+
     # Security check: ensure file is within lstm-data directory
     try:
         file_path.resolve().relative_to(lstm_data_dir.resolve())
     except ValueError:
         raise HTTPException(status_code=403, detail="Access denied")
-    
+
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="File not found")
-    
-    return FileResponse(
-        path=str(file_path),
-        filename=filename,
-        media_type="text/csv"
-    )
+
+    return FileResponse(path=str(file_path), filename=filename, media_type="text/csv")
 
 
 @app.post("/api/lstm/analyze")
@@ -1427,42 +1493,43 @@ async def analyze_lstm_data(request: dict, depends: bool = Depends(require_auth)
     filename = request.get("filename", "training_signal.csv")
     lstm_data_dir = BASE_DIR / "logs" / "lstm-data"
     file_path = lstm_data_dir / filename
-    
+
     if not file_path.exists():
         return {"success": False, "error": "File not found"}
-    
+
     # Run Python analysis script
     analysis_script = BASE_DIR / "analysis" / "analyze_training_data.py"
-    
+
     try:
         result = subprocess.run(
-            ["python3", str(analysis_script), "--input", str(file_path), "--output", "/tmp/lstm_analysis.json"],
+            [
+                "python3",
+                str(analysis_script),
+                "--input",
+                str(file_path),
+                "--output",
+                "/tmp/lstm_analysis.json",
+            ],
             capture_output=True,
             text=True,
-            timeout=30
+            timeout=30,
         )
-        
+
         # Read analysis results
         if os.path.exists("/tmp/lstm_analysis.json"):
-            with open("/tmp/lstm_analysis.json", 'r') as f:
+            with open("/tmp/lstm_analysis.json", "r") as f:
                 analysis_data = json.load(f)
-            return {
-                "success": True,
-                "analysis": analysis_data
-            }
+            return {"success": True, "analysis": analysis_data}
         else:
             return {
                 "success": False,
                 "error": "Analysis script did not produce output",
                 "stdout": result.stdout,
-                "stderr": result.stderr
+                "stderr": result.stderr,
             }
     except Exception as e:
         logger.error(f"Error analyzing LSTM data: {e}")
-        return {
-            "success": False,
-            "error": str(e)
-        }
+        return {"success": False, "error": str(e)}
 
 
 if __name__ == "__main__":
