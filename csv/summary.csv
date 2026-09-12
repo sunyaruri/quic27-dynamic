@@ -1,0 +1,9 @@
+metric,value
+total_handovers,55
+wifi_messages,2169
+fourg_messages,2201
+total_messages,4370
+data_points,4316
+simulation_time_seconds,3600
+max_range_meters,400
+expected_handovers,90

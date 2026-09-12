@@ -1,0 +1,10 @@
+# keep build artifacts and the heavy reference library out of the Docker build context
+picoquic-app/build/
+picoquic-app/.deps/
+picoquic-lstm/build/
+picoquic-lstm/onnxruntime/
+**/*.o
+**/*.a
+paper/
+logs/
+**/*.log

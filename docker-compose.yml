@@ -1,0 +1,237 @@
+services:
+  sim:
+    build: ./sim
+    image: quic-network-simulator:local
+    container_name: sim
+    hostname: sim
+    stdin_open: true
+    tty: true
+    volumes:
+      - ./logs/sim:/logs
+    environment:
+      - SCENARIO=$SCENARIO0
+    cap_add:
+      - NET_ADMIN
+    expose:
+      - "57832"
+    networks:
+      leftnet0:
+        ipv4_address: 193.167.0.2
+        ipv6_address: fd00:cafe:cafe:0::2
+      rightnet0:
+        ipv4_address: 193.167.100.2
+        ipv6_address: fd00:cafe:cafe:100::2
+
+  sim-1:
+    build: ./sim-1
+    image: quic-network-simulator-sim1:local
+    container_name: sim-1
+    hostname: sim-1
+    stdin_open: true
+    tty: true
+    volumes:
+      - ./logs/sim-1:/logs
+    environment:
+      - SCENARIO=$SCENARIO1
+    cap_add:
+      - NET_ADMIN
+    expose:
+      - "57833"
+    networks:
+      leftnet1:
+        ipv4_address: 193.167.4.2
+        ipv6_address: fd00:cafe:cafe:4::2
+      rightnet1:
+        ipv4_address: 193.167.6.2
+        ipv6_address: fd00:cafe:cafe:6::2
+
+  sim2:
+    build:
+      context: ./sim2
+      dockerfile: Dockerfile.simple
+    image: quic-network-simulator-sim2:local
+    container_name: sim2
+    hostname: sim2
+    stdin_open: true
+    tty: true
+    volumes:
+      - ./logs/sim2:/logs
+    cap_add:
+      - NET_ADMIN
+    networks:
+      leftnet2:
+        ipv4_address: 193.167.8.2
+        ipv6_address: fd00:cafe:cafe:8::2
+      rightnet2:
+        ipv4_address: 193.167.12.2
+        ipv6_address: fd00:cafe:cafe:12::2
+
+  client0:
+    build: ./client0
+    image: client0:local
+    container_name: client0
+    hostname: client0
+    stdin_open: true
+    tty: true
+    volumes:
+      - ./logs/client0:/logs
+    environment:
+      - ROLE=client
+      - CLIENT_PARAMS=$CLIENT_PARAMS
+    depends_on:
+      - sim2
+    cap_add:
+      - NET_ADMIN
+    networks:
+      leftnet2:
+        ipv4_address: 193.167.8.100
+        ipv6_address: fd00:cafe:cafe:8::100
+    extra_hosts:
+      - "client:193.167.12.100"
+
+  server:
+    build:
+      context: .
+      dockerfile: picoquic-app/Dockerfile
+    image: picoquic-agri:local
+    container_name: server
+    hostname: server
+    stdin_open: true
+    tty: true
+    volumes:
+      - ./logs/server:/logs
+      - ./model:/model:ro
+    environment:
+      - ROLE=server
+      - PORT=4242
+    depends_on:
+      - sim
+      - sim-1
+    cap_add:
+      - NET_ADMIN
+    networks:
+      rightnet0:
+        ipv4_address: 193.167.100.100
+        ipv6_address: fd00:cafe:cafe:100::100
+      rightnet1:
+        ipv4_address: 193.167.6.100
+        ipv6_address: fd00:cafe:cafe:6::100
+    extra_hosts:
+      - "client4a:193.167.0.100"
+      - "client6a:fd00:cafe:cafe:0::100"
+      - "client46a:193.167.0.100"
+      - "client46a:fd00:cafe:cafe:0::100"
+      - "client4b:193.167.4.100"
+      - "client6b:fd00:cafe:cafe:4::100"
+      - "client46b:193.167.4.100"
+      - "client46b:fd00:cafe:cafe:4::100"
+
+  client:
+    build:
+      context: .
+      dockerfile: picoquic-app/Dockerfile
+    image: picoquic-agri:local
+    container_name: client
+    hostname: client
+    stdin_open: true
+    tty: true
+    volumes:
+      - ./logs/client:/logs
+      - ./model:/model:ro
+    environment:
+      - ROLE=client
+      - PORT=4242
+      - SERVER_WIFI_IP=193.167.100.100
+      - SERVER_4G_IP=193.167.6.100
+      - LOCAL_4G_IP=193.167.4.100
+      - MODEL=/model/model.onnx
+      - SIM_TIME=${SIM_TIME:-300}
+      - ENABLE_4G=${ENABLE_4G:-false}
+      - STEER_MODE=${STEER_MODE:-predictive}
+      - SEED=${SEED:-}
+      - MAX_SPEED=${MAX_SPEED:-}
+      - BULK=${BULK:-}
+    depends_on:
+      - sim
+      - sim-1
+      - sim2
+    cap_add:
+      - NET_ADMIN
+    expose:
+      - "4343"
+    networks:
+      leftnet0:
+        ipv4_address: 193.167.0.100
+        ipv6_address: fd00:cafe:cafe:0::100
+      leftnet1:
+        ipv4_address: 193.167.4.100
+        ipv6_address: fd00:cafe:cafe:4::100
+      rightnet2:
+        ipv4_address: 193.167.12.100
+        ipv6_address: fd00:cafe:cafe:12::100
+    extra_hosts:
+      - "server4a:193.167.100.100"
+      - "server6a:fd00:cafe:cafe:100::100"
+      - "server46a:193.167.100.100"
+      - "server46a:fd00:cafe:cafe:100::100"
+      - "server4b:193.167.6.100"
+      - "server6b:fd00:cafe:cafe:6::100"
+      - "server46b:193.167.6.100"
+      - "server46b:fd00:cafe:cafe:6::100"
+      - "client0:193.167.8.100"
+
+networks:
+  leftnet0:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: 'false'
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 193.167.0.0/24
+        - subnet: fd00:cafe:cafe:0::/64
+  rightnet0:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: 'false'
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 193.167.100.0/24
+        - subnet: fd00:cafe:cafe:100::/64
+  leftnet1:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: 'false'
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 193.167.4.0/24
+        - subnet: fd00:cafe:cafe:4::/64
+  rightnet1:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: 'false'
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 193.167.6.0/24
+        - subnet: fd00:cafe:cafe:6::/64
+  leftnet2:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: 'false'
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 193.167.8.0/24
+        - subnet: fd00:cafe:cafe:8::/64
+  rightnet2:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: 'false'
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 193.167.12.0/24
+        - subnet: fd00:cafe:cafe:12::/64

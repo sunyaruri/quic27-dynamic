@@ -1,0 +1,12 @@
+metric,value
+total_samples,6548
+handovers_total,120
+handover_labeled_rows,120
+handover_percentage,1.8%
+handover_imminent_rows,314
+imminent_percentage,4.8%
+rssi_threshold,-85
+max_range_meters,400
+prediction_window_seconds,3-12
+window_size_recommendation,10
+features_count,13

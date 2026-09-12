@@ -1,0 +1,12 @@
+logs/
+results/
+picoquic-app/build/
+picoquic-app/.deps/
+picoquic-lstm/build/
+picoquic-lstm/onnxruntime/
+**/*.o
+**/*.a
+*.log
+__pycache__/
+*.pyc
+web-panel/.env
