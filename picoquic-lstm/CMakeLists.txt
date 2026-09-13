@@ -15,6 +15,3 @@ target_link_libraries(lstm_predictor PUBLIC onnxruntime m)
 
 add_executable(test_predictor test_predictor.c)
 target_link_libraries(test_predictor PRIVATE lstm_predictor)
-
-# When integrating into picoquic, link `lstm_predictor` into the picoquic client target
-# and add scheduler_hook.c's lstm_choose_path() call into the send path.

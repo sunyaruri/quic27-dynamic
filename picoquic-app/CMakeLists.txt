@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.13)
 project(agri_picoquic C)
 set(CMAKE_C_STANDARD 11)
 
-# Paths to dependencies (set by build_local.sh / Dockerfile, or pass -D...).
+# Paths to dependencies (set by the Dockerfile, or pass -D...).
 #   PICOQUIC_ROOT : built picoquic checkout (has libpicoquic-core.a, picoquic/ headers)
 #   PICOTLS_ROOT  : built picotls checkout  (has libpicotls-*.a, include/)
 #   ORT_ROOT      : ONNX Runtime C lib      (has lib/libonnxruntime.so, include/)

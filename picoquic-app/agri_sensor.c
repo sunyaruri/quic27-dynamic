@@ -2,10 +2,9 @@
  *
  * - Multipath QUIC to the gateway: WiFi (primary) + 4G (probed second path).
  * - Mobility/RSSI model (port of agri-sensor/main.go): tractor oscillates 0..max_range.
- * - LSTM predictor (lstm_predictor.c, ONNX-in-C) every 3 s tick -> logs handover imminent.
- *   When imminent, logs the PROACTIVE decision (prefer 4G). The packet-level scheduler
- *   override lives in scheduler_hook.c (a patch into picoquic/sender.c); this app demonstrates
- *   the multipath connection + the prediction signal that drives it.
+ * - LSTM predictor (lstm_predictor.c, ONNX-in-C) every 3 s tick. STEER_MODE decides how the
+ *   prediction is used: probe/pin the 4G path, or feed the LSTM-weighted scheduler in
+ *   picoquic-patch/paths.c.
  * - Pushes a JSON sensor record on a stream every 3 s.
  *
  * Build: see CMakeLists.txt.
