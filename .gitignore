@@ -10,3 +10,4 @@ picoquic-lstm/onnxruntime/
 __pycache__/
 *.pyc
 web-panel/.env
+.venv/

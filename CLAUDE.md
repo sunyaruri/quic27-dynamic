@@ -86,6 +86,9 @@ tiap run), `collect-lstm-data.sh` (rusak: folder `agri-sensor/` tidak ada), `tes
   Kalau ubah scenario, sinkronkan kedua folder.
 - Helper ns-3 dan `run.sh` meng-hard-code `eth0` = kiri, `eth1` = kanan. Docker tidak menjamin urutan
   interface, jadi compose mem-pin `interface_name` (butuh Compose ≥ 2.36). Jangan dihapus.
+- Dockerfile `COPY scenarios` sebelum `./ns3 build`: mengubah file apa pun di `scenarios/`
+  (termasuk CRLF→LF) = compile ns-3 penuh, ±1–1,5 jam per image di VM. Image di VM sudah jadi,
+  jadi jalankan runner dengan `SKIP_BUILD=true` (`run-comparison.sh` sudah otomatis).
 
 ### Endpoint — `picoquic-app/` (dipakai compose `client` & `server`, image `picoquic-agri:local`)
 - `agri_sensor.c` (client): model mobilitas + RSSI, LSTM tiap 3 s, probe jalur 4G via
@@ -105,9 +108,15 @@ tiap run), `collect-lstm-data.sh` (rusak: folder `agri-sensor/` tidak ada), `tes
 - `test_predictor.c`: cek paritas dengan referensi Python.
 - `scheduler_hook.c`: desain lama, **tidak dicompile** di mana pun (digantikan `picoquic-patch/`).
 
-### ⚠️ Model belum ada di repo
-Compose me-mount `./model:/model:ro` untuk `MODEL=/model/model.onnx`, tapi folder `model/` dan
-script training tidak ada. Tanpa model, sensor jalan tanpa prediksi (runner hanya WARNING).
+### Model LSTM sementara (bukan model asli dosen)
+Compose me-mount `./model:/model:ro` untuk `MODEL=/model/model.onnx`. Model asli dan `train.py`
+dosen tidak ada, jadi `picoquic-lstm/train.py` melatih pengganti: LSTM hidden 32 dari
+`vm4-csv1..4`, validasi di `vm4-csv5`, ekspor ONNX (opset 17) dan cek hasil ORT = torch.
+- `time_since_last_handover` dilatih konstan 999 karena `agri_sensor.c` selalu mengirim
+  `handover_now=0`. Latih ulang kalau client mulai melaporkan handover.
+- Label `handover_imminent` deterministik dari baris sekarang (RSSI, trend, arah), jadi skor
+  validasi yang tinggi tidak membuktikan kemampuan prediksi. Pakai untuk menjalankan pipeline,
+  bukan untuk klaim paper.
 
 ### Web panel — `web-panel/`
 - **FastAPI + uvicorn** (`app.py`) + Docker SDK + `docker compose -p quic27` via subprocess; UI di
