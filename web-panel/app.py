@@ -42,6 +42,8 @@ from pydantic import BaseModel
 from passlib.context import CryptContext
 from dotenv import load_dotenv
 
+from log_lines import iter_log_lines
+
 # Load environment variables
 load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
 
@@ -270,16 +272,17 @@ async def stream_logs(container_name: str, websocket: WebSocket):
     def read_stream():
         # The blocking socket reads live in this thread; stream.close() ends the loop.
         try:
-            for chunk in stream:
-                loop.call_soon_threadsafe(
-                    lines.put_nowait, chunk.decode("utf-8", errors="replace")
-                )
+            for line in iter_log_lines(stream):
+                loop.call_soon_threadsafe(lines.put_nowait, line)
         finally:
             loop.call_soon_threadsafe(lines.put_nowait, None)
 
     async def forward():
         while (line := await lines.get()) is not None:
-            await websocket.send_text(json.dumps({"type": "log", "line": line.strip()}))
+            if line.strip():
+                await websocket.send_text(
+                    json.dumps({"type": "log", "line": line.strip()})
+                )
 
     async def until_disconnect():
         while (await websocket.receive())["type"] != "websocket.disconnect":
