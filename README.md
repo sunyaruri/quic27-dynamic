@@ -64,3 +64,6 @@ Detail perintah, env var, dan catatan teknis ada di `CLAUDE.md`.
   diputuskan; hasil perbandingan mode dengan setting default belum valid.
 - Web panel belum sinkron dengan compose.
 - Isi repo asli dari dosen tersimpan di tag git `dosen-snapshot`.
+
+Riwayat perbaikan, efeknya, temuan yang menunggu keputusan, dan cara memverifikasinya:
+[`docs/perbaikan-dan-temuan.md`](docs/perbaikan-dan-temuan.md).
