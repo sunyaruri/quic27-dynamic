@@ -51,50 +51,6 @@ services:
         ipv6_address: fd00:cafe:cafe:6::2
         interface_name: eth1
 
-  sim2:
-    build:
-      context: ./sim2
-      dockerfile: Dockerfile.simple
-    image: quic-network-simulator-sim2:local
-    container_name: sim2
-    hostname: sim2
-    stdin_open: true
-    tty: true
-    volumes:
-      - ./logs/sim2:/logs
-    cap_add:
-      - NET_ADMIN
-    networks:
-      leftnet2:
-        ipv4_address: 193.167.8.2
-        ipv6_address: fd00:cafe:cafe:8::2
-      rightnet2:
-        ipv4_address: 193.167.12.2
-        ipv6_address: fd00:cafe:cafe:12::2
-
-  client0:
-    build: ./client0
-    image: client0:local
-    container_name: client0
-    hostname: client0
-    stdin_open: true
-    tty: true
-    volumes:
-      - ./logs/client0:/logs
-    environment:
-      - ROLE=client
-      - CLIENT_PARAMS=$CLIENT_PARAMS
-    depends_on:
-      - sim2
-    cap_add:
-      - NET_ADMIN
-    networks:
-      leftnet2:
-        ipv4_address: 193.167.8.100
-        ipv6_address: fd00:cafe:cafe:8::100
-    extra_hosts:
-      - "client:193.167.12.100"
-
   server:
     build:
       context: .
@@ -160,11 +116,8 @@ services:
     depends_on:
       - sim
       - sim-1
-      - sim2
     cap_add:
       - NET_ADMIN
-    expose:
-      - "4343"
     networks:
       leftnet0:
         ipv4_address: 193.167.0.100
@@ -172,9 +125,6 @@ services:
       leftnet1:
         ipv4_address: 193.167.4.100
         ipv6_address: fd00:cafe:cafe:4::100
-      rightnet2:
-        ipv4_address: 193.167.12.100
-        ipv6_address: fd00:cafe:cafe:12::100
     extra_hosts:
       - "server4a:193.167.100.100"
       - "server6a:fd00:cafe:cafe:100::100"
@@ -184,7 +134,6 @@ services:
       - "server6b:fd00:cafe:cafe:6::100"
       - "server46b:193.167.6.100"
       - "server46b:fd00:cafe:cafe:6::100"
-      - "client0:193.167.8.100"
 
 networks:
   leftnet0:
@@ -223,21 +172,3 @@ networks:
       config:
         - subnet: 193.167.6.0/24
         - subnet: fd00:cafe:cafe:6::/64
-  leftnet2:
-    driver: bridge
-    driver_opts:
-      com.docker.network.bridge.enable_ip_masquerade: "false"
-    enable_ipv6: true
-    ipam:
-      config:
-        - subnet: 193.167.8.0/24
-        - subnet: fd00:cafe:cafe:8::/64
-  rightnet2:
-    driver: bridge
-    driver_opts:
-      com.docker.network.bridge.enable_ip_masquerade: "false"
-    enable_ipv6: true
-    ipam:
-      config:
-        - subnet: 193.167.12.0/24
-        - subnet: fd00:cafe:cafe:12::/64
