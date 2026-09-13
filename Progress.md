@@ -8,16 +8,16 @@ Entri terbaru di atas. Detail tiap topik ada di Obsidian vault folder `QUIC27/`.
 | Area | Status |
 |---|---|
 | VM Ubuntu 24.04 (VirtualBox, `192.168.1.10`) | ✅ 2 core, ~3.9 GB RAM, disk 23 GB, Docker 29.8 + Compose v5.5 |
-| Repo di VM | ✅ `/root/quic27-dynamic` (dikirim via tarball, bukan git clone) |
+| Repo di VM | ✅ `/root/quic27-dynamic` = git clone dari GitHub (deploy key read-only); tarball lama di `/root/quic27-dynamic.tarball-bak` |
 | Repo GitHub | ✅ Private `Devancchi/quic27-dynamic`; `main` = snapshot dosen + semua fix |
 | Web panel | ✅ Fix latency sudah masuk `main`, jalan di `:8989` |
 | Build image simulator (ns-3, picoquic) | ✅ Semua selesai 12:44 · picoquic (4 menit, 204 MB) · `sim` (90 menit, 466 MB) · `sim-1` (77 menit, 466 MB) · `sim2` (1 menit, 132 MB) · `client0` (2 menit, 293 MB) |
 | Engine WiFi + 4G (dual-path) | ✅ Terbukti jalan di VM: kedua path multipath membawa data (smoke test 12/09) |
 | Pipeline eksperimen (`run-comparison` → `analyze_runs`) | ✅ Jalan end-to-end (validasi 3 mode tanpa model, 12/09) |
-| Eksperimen predictive vs reactive | ⛔ Terblokir: `model.onnx` belum ada; `CELL_WARMUP` membuat path 4G gagal; metrik `lost` tidak melihat koneksi mati; outage tidak selaras dengan lintasan |
+| Eksperimen predictive vs reactive | ⛔ Model sementara sudah jalan di testbed (13/09), tapi hasilnya belum bermakna: `CELL_WARMUP` membuat path 4G gagal; deep fade memicu semua mode di tick yang sama; metrik `lost` tidak melihat koneksi mati; outage tidak selaras dengan lintasan |
 
 ### Blocker
-- [ ] `model/model.onnx` + script training tidak ada di repo. Tanya dosen.
+- [x] `model/model.onnx` + script training tidak ada → model sementara dilatih sendiri (`picoquic-lstm/train.py`, log 13/09). Model asli dosen tetap perlu ditanyakan.
 - [x] Scenario `wifi-outage` tidak ada di `sim-1` → sudah disalin (lihat log 12/09 engine).
 - [ ] `client0` + `sim2` rusak (lihat `CLAUDE.md`).
 
@@ -29,7 +29,7 @@ Entri terbaru di atas. Detail tiap topik ada di Obsidian vault folder `QUIC27/`.
   - idle timeout vs reconnect
   - metrik `lost` dihitung dari record yang dikirim
   - jendela outage per seed
-- [ ] Model LSTM: latih sementara dari `vm4-csv`, atau pakai model dari dosen
+- [x] Model LSTM sementara dari `vm4-csv` (13/09). Ganti kalau model dosen datang.
 - [ ] Ulangi uji A/B `CELL_WARMUP` dengan beberapa seed (sekarang baru n=1)
 - [ ] Coba tombol Start web panel dengan simulasi sungguhan
 - [ ] Selaraskan web panel dengan `docker-compose.yml` (default endpoint Go → picoquic, teruskan `STEER_MODE`/`ENABLE_4G`/`SEED`)
@@ -53,6 +53,25 @@ Entri terbaru di atas. Detail tiap topik ada di Obsidian vault folder `QUIC27/`.
 - ✅ Repo di-push ke GitHub **private** `Devancchi/quic27-dynamic` supaya teman bisa `git clone`.
   - `main` di-fast-forward ke `fix/web-panel-latency`, jadi `main` = snapshot dosen + fix web panel + pin `interface_name` + `wifi-outage` di `sim-1`.
   - Clone di Linux otomatis LF (`.gitattributes`), jadi bug CRLF 12/09 tidak terulang.
+- ✅ Repo di VM diganti jadi **git clone** (`/root/quic27-dynamic`).
+  - Akses GitHub dari VM pakai **deploy key read-only** khusus repo ini (`/root/.ssh/quic27_deploy`), bukan token akun. Fingerprint host GitHub dicocokkan dulu dengan `gh api meta`.
+  - Sebelum ditukar, isi tarball lama dibandingkan dengan clone (CRLF diabaikan). Tidak ada perubahan khusus-VM yang hilang. Yang dipindah ke clone: `web-panel/.env`, `web-panel/.venv`, `logs/`, `results/`.
+  - Tarball lama disimpan di `/root/quic27-dynamic.tarball-bak` (belum dihapus). Web panel di-restart dari clone baru dan `/api/health` menjawab 200.
+  - ⚠️ File scenario di clone sekarang LF, sedangkan image dibuild dari versi CRLF. Jadi `docker compose build sim sim-1` akan compile ns-3 penuh. Jalankan runner dengan `SKIP_BUILD=true`.
+  - Sinkron ke depan cukup `git -C /root/quic27-dynamic pull`.
+- ✅ **Model LSTM sementara**: `picoquic-lstm/train.py` → `model/model.onnx` (25 KB). Detail di Obsidian `12` §13.
+  - Latih `vm4-csv1..4`, validasi `vm4-csv5`: precision 0,993, recall 0,990 (threshold 0,75). Skornya tinggi karena label deterministik, jadi bukan bukti kemampuan prediksi.
+  - `time_since_last_handover` dilatih konstan 999, sama dengan kondisi runtime (`handover_now=0`).
+  - Cek: output ONNX Runtime = PyTorch. Replay skenario `test_predictor` sesuai kriteria: imminent di -76/-80/-84, tidak di -88/-92, dan tidak pernah saat traktor mendekat.
+- ⚠️ **Uji testbed mode `predictive` dengan model sementara.** Setting default `run-comparison.sh`: seed 42, outage `98:135`, `CELL_WARMUP=4`, 180 s.
+  - Model termuat (`Model: ./model/model.onnx`). `PREDICT imminent` muncul 2 kali: `dist=184 rssi=-92 p=0.87`, lalu `dist=255 rssi=-84 p=0.95`.
+  - Pemicu pertama adalah **deep fade** di tick 28 (RSSI -92 di 184 m), tick yang sama yang memicu `reactive`/`threshold`. Data latih tidak punya deep fade dan labelnya selalu 0 di bawah -85. Jadi p=0,87 di sini adalah perilaku di luar distribusi data latih (train/serve skew, Obsidian `12` §12.2), bukan prediksi yang benar.
+  - Setelah itu kejadiannya sama persis dengan `reactive`: probe 4G → `STEER -> 4G` → `4g(1)` sempat 3756 B lalu kembali 0 (efek warmup) → koneksi mati di awal outage, gateway mencatat `connection closed (records=32)`.
+  - Tabel `analyze_runs.py` (seed 42): `predictive` recv 32, lost 0, stall 7,2 s, switch 1, `lead_s` 0. Hampir identik dengan `reactive` (7,3 s) dan `threshold` (7,0 s).
+  - Kesimpulan: dengan setting default, perbandingan predictive vs reactive **belum bermakna**. Penyebabnya bukan model, melainkan masalah desain eksperimen yang sudah tercatat: warmup 4G yang mematikan path, deep fade yang memicu semua mode di tick yang sama, dan metrik `lost` yang tidak melihat koneksi mati.
+- 🐛 **Clone di VM tidak bisa menjalankan script**: `nohup: failed to run command './run-comparison.sh': Permission denied`.
+  - Penyebab: repo di-`git init` di Windows (`core.filemode=false`), jadi ke-273 file masuk sebagai `100644`. Tarball lama masih punya bit +x, clone tidak.
+  - Fix: bit +x di git index untuk 42 file ber-shebang. Image Docker tidak terpengaruh karena Dockerfile sudah `chmod +x` sendiri.
 - ⚠️ Karena container simulasi bernama tetap (`sim`, `sim-1`, `server`, `client`), hanya satu orang yang boleh menjalankan simulasi pada satu waktu.
 
 ## 12/09/2026
