@@ -4,6 +4,7 @@
  *
  * Build: see CMakeLists.txt. Run: ./agri_gateway <port> <cert.pem> <key.pem>
  */
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -105,6 +106,27 @@ static int agri_server_cb(picoquic_cnx_t* cnx, uint64_t stream_id, uint8_t* byte
     return 0;
 }
 
+/* docker stop sends SIGTERM. As PID 1 in the container this process ignores it unless it has a
+ * handler, and Docker then waits 10 s before SIGKILL. The handler only sets a flag; the packet
+ * loop callback sees it and ends the loop, so the process exits cleanly and at once. */
+static volatile sig_atomic_t stop_requested = 0;
+static void on_stop_signal(int sig) { (void)sig; stop_requested = 1; }
+
+static int agri_loop_cb(picoquic_quic_t* quic, picoquic_packet_loop_cb_enum cb_mode,
+    void* callback_ctx, void* callback_arg) {
+    (void)quic; (void)callback_ctx;
+    if (stop_requested) return PICOQUIC_NO_ERROR_TERMINATE_PACKET_LOOP;
+    if (cb_mode == picoquic_packet_loop_ready) {
+        picoquic_packet_loop_options_t* opt = (picoquic_packet_loop_options_t*)callback_arg;
+        if (opt) opt->do_time_check = 1;
+    }
+    else if (cb_mode == picoquic_packet_loop_time_check) {
+        packet_loop_time_check_arg_t* a = (packet_loop_time_check_arg_t*)callback_arg;
+        if (a->delta_t > 200000) a->delta_t = 200000;   /* wake at least every 200 ms to see a stop */
+    }
+    return 0;
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 4) { fprintf(stderr, "usage: %s <port> <cert.pem> <key.pem>\n", argv[0]); return 2; }
@@ -132,8 +154,11 @@ int main(int argc, char** argv)
     picoquic_set_max_data_control(quic, 512ULL*1024*1024);
     picoquic_set_cwin_max(quic, 256ULL*1024*1024);   /* don't cap per-path cwin -> let 4G grow */
 
+    signal(SIGTERM, on_stop_signal);
+    signal(SIGINT, on_stop_signal);
     printf("[gateway] picoquic MP-QUIC sink on port %d (alpn=%s)\n", port, AGRI_ALPN);
-    int ret = picoquic_packet_loop(quic, port, 0, 0, 0, 0, NULL, NULL);
+    int ret = picoquic_packet_loop(quic, port, 0, 0, 0, 0, agri_loop_cb, NULL);
+    if (stop_requested) { printf("[gateway] stopped by signal\n"); ret = 0; }
     printf("[gateway] exit ret=%d\n", ret);
     picoquic_free(quic);
     return ret;

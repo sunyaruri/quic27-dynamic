@@ -11,6 +11,7 @@
  * Run: ./agri_sensor <server_ip_wifi> <port> <model.onnx> \
  *                     [local_4g_ip] [server_ip_4g] [sim_seconds]
  */
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -389,11 +390,18 @@ static void do_tick(agri_cli_ctx_t* c, uint64_t now) {
     }
 }
 
+/* docker stop sends SIGTERM. As PID 1 in the container this process ignores it unless it has a
+ * handler, and Docker then waits 10 s before SIGKILL. The handler only sets a flag; the packet
+ * loop callback sees it and ends the loop, so the process exits cleanly and at once. */
+static volatile sig_atomic_t stop_requested = 0;
+static void on_stop_signal(int sig) { (void)sig; stop_requested = 1; }
+
 /* packet loop callback: drive the 3 s tick via time_check */
 static int agri_loop_cb(picoquic_quic_t* quic, picoquic_packet_loop_cb_enum cb_mode,
     void* callback_ctx, void* callback_arg) {
     (void)quic;
     agri_cli_ctx_t* c = (agri_cli_ctx_t*)callback_ctx;
+    if (stop_requested) return PICOQUIC_NO_ERROR_TERMINATE_PACKET_LOOP;
     if (cb_mode == picoquic_packet_loop_ready) {
         picoquic_packet_loop_options_t* opt = (picoquic_packet_loop_options_t*)callback_arg;
         if (opt) opt->do_time_check = 1;   /* enable periodic time_check ticks */
@@ -520,9 +528,12 @@ int main(int argc, char** argv) {
         }
     }
 
+    signal(SIGTERM, on_stop_signal);
+    signal(SIGINT, on_stop_signal);
     printf("[sensor] picoquic MP-QUIC client -> %s:%d (alpn=%s) model=%s 4g=%s\n",
         srv_wifi, port, AGRI_ALPN, model, ctx.has_4g ? "yes" : "no");
     int ret = picoquic_packet_loop(quic, 0, server_addr.ss_family, 0, 0, 0, agri_loop_cb, &ctx);
+    if (stop_requested) { printf("[sensor] stopped by signal\n"); ret = 0; }
     printf("[sensor] exit ret=%d\n", ret);
 
     if (ctx.lstm) lstm_free(ctx.lstm);
