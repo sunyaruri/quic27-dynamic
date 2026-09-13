@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Narrative overview: `PROJECT_OVERVIEW.md`. Full audit (what is core vs bloat, per file): Obsidian vault
+Narrative overview: `README.md`. Full audit (what is core vs bloat, per file): Obsidian vault
 folder `QUIC27/` (`00 - QUIC27 MOC`, `02`–`05` audit notes).
 
 ## Project Overview
@@ -28,15 +28,13 @@ atau VM VirtualBox dengan Docker Engine native.
 client (agri_sensor, picoquic)                          server (agri_gateway, picoquic)
 193.167.0.100 ── leftnet0 ── sim   (WiFi, ns-3) ── rightnet0 ── 193.167.100.100
 193.167.4.100 ── leftnet1 ── sim-1 (4G,  ns-3) ── rightnet1 ── 193.167.6.100
-193.167.8.100 ── leftnet2 ── sim2 (router polos, TANPA ns-3) ── rightnet2 ── 193.167.12.100 (client)
-                (client0, Go)
 ```
 
-- 6 network Docker, `enable_ip_masquerade: false` (tanpa NAT), dual-stack IPv4/IPv6.
+- 4 network Docker, `enable_ip_masquerade: false` (tanpa NAT), dual-stack IPv4/IPv6.
 - Client pakai source-based routing: table 100 (WiFi, src 193.167.0.100), table 101 (4G, src
   193.167.4.100), dipilih `ip rule`.
 - `sim` dan `sim-1` identik kecuali 2 file helper (IP/subnet p2p `193.167.50` vs `193.167.5`,
-  port `57832` vs `57833`). `sim2` build `Dockerfile.simple` = Ubuntu + `ip_forward` saja.
+  port `57832` vs `57833`).
 
 ## Commands
 
@@ -62,19 +60,18 @@ SCENARIO0="agriculture-handover --bandwidth=50Mbps --delay=2ms --cellular-bw=10M
 docker compose up sim server client
 
 # Clean up
-docker compose down && docker network prune -f
+docker compose -p quic27 down --remove-orphans && docker network prune -f
 
 # Debug
-docker logs -f client            # cari: PREDICT imminent, STEER ->, THROUGHPUT, rt=
+docker logs -f client            # cari: PREDICT imminent, STEER ->, path-bytes, RTT=
 docker exec client ip rule list
 docker exec client ip route show table 100
 ```
 
-⚠️ Script legacy — masih mengacu ke endpoint Go (`my-quic-*`), jangan dipakai sebagai referensi:
-`build.sh`, `build-local.sh` (build Go, BUKAN picoquic), `run.sh` (juga `service docker restart`
-tiap run), `collect-lstm-data.sh` (rusak: folder `agri-sensor/` tidak ada), `test-agriculture.sh`,
-`test-agriculture-{interactive,fast,single-sim}.sh`, `test-loop.sh`. ❌ Jangan jalankan
-`test-routing-fix.sh` — ia menimpa `sim/scenarios/simple-p2p/simple-p2p.cc`.
+Endpoint Go lama, `sim2`/`client0`, script legacy, dan sebagian besar dokumen lama sudah dihapus
+(13/09/2026). Semuanya masih ada di tag `dosen-snapshot` (snapshot asli dari dosen):
+`git show dosen-snapshot:<path>` untuk melihat, `git checkout dosen-snapshot -- <path>` untuk
+memulihkan.
 
 ## Key Components
 
@@ -98,15 +95,17 @@ tiap run), `collect-lstm-data.sh` (rusak: folder `agri-sensor/` tidak ada), `tes
   `picoquic.h`, `picoquic_internal.h` dari picoquic commit `c6ae40c` (API
   `picoquic_enable_lstm_scheduler()`, `picoquic_set_path_lstm_weight()`, weighted-fair by vtime).
   Kalau ganti versi picoquic, patch ini harus di-port ulang.
-- ⚠️ `picoquic-app/build_local.sh` clone picoquic HEAD tanpa pin/patch → link gagal. Build hanya
-  lewat `picoquic-app/Dockerfile` (build context = root repo, karena ikut `COPY picoquic-lstm`).
+- Build hanya lewat `picoquic-app/Dockerfile` (build context = root repo, karena ikut
+  `COPY picoquic-lstm`).
 
 ### LSTM predictor — `picoquic-lstm/`
 - `lstm_predictor.c/.h`: 10 fitur dari RSSI/jarak mentah + rolling window 10 langkah + inferensi
   ONNX Runtime C API (input `window`, output `probability`, threshold 0.75). Standardisasi fitur
   sudah di dalam `model.onnx`.
-- `test_predictor.c`: cek paritas dengan referensi Python.
-- `scheduler_hook.c`: desain lama, **tidak dicompile** di mana pun (digantikan `picoquic-patch/`).
+- `test_predictor.c` (+ `CMakeLists.txt`, `build.sh`): cek standalone skenario RSSI menurun.
+- `train.py`: melatih model sementara (lihat bawah).
+- Referensi Python derivasi fitur: `predictor/predict_server.py` (`ClientState`). Server HTTP-nya
+  sendiri (:8088) sudah tidak dipakai.
 
 ### Model LSTM sementara (bukan model asli dosen)
 Compose me-mount `./model:/model:ro` untuk `MODEL=/model/model.onnx`. Model asli dan `train.py`
@@ -127,24 +126,22 @@ dosen tidak ada, jadi `picoquic-lstm/train.py` melatih pengganti: LSTM hidden 32
   2 s di frontend hanya cadangan. Ukur ulang dengan `web-panel/bench_latency.py`.
 - Belum sinkron dengan compose: default masih `my-quic-client/server`, `/api/start` masih
   `compose up` semua service, env `STEER_MODE/ENABLE_4G/SEED` tidak diteruskan, `/api/lstm/*`
-  baca path/kolom yang salah.
-- Keamanan: `.env` ikut di repo (identik `.env.example`), `/api/debug` tanpa auth dan
+  baca path/kolom yang salah. Tombol/endpoint untuk build Go, `client0`, `sim2`, dan
+  `analysis/` merujuk file yang sudah dihapus, jadi pasti gagal.
+- Keamanan: password default `quic123` (`.env.example`), `/api/debug` tanpa auth dan
   mengembalikan header Authorization, CORS `*` + credentials.
-- Akan dikerjakan lebih lanjut — cek ulang kode sebelum mengasumsikan fitur.
+- Dikerjakan anggota tim web (lihat alur di bawah) — cek ulang kode sebelum mengasumsikan fitur.
 
 ### Analisis & data
 - `analyze_runs.py`: aktif, parsing log picoquic dari `results/`.
-- `analysis/analyze_training_data.py`: rusak untuk data di repo (parsing timestamp & nama kolom).
-- `vm4-csv1..5/`: 5 run training (13 kolom); `lstm_enhanced.csv` = `lstm_training_ready.csv`
-  (byte-identik). `csv/`: data endpoint Go lama.
+- `vm4-csv1..5/`: 5 run training; `lstm_enhanced.csv` (13 kolom: timestamp, 10 fitur, 2 label),
+  `lstm_summary.csv`, `handover_timestamps.txt`.
 
-### Legacy / yatim (bukan jalur aktif)
-- `my-quic-client/`, `my-quic-server/`, `client0/`: Go (quic-go). Dockerfile hanya `COPY` binary
-  ELF yang ter-commit (~34 MB total), tidak compile. `client0` di compose rusak (target
-  `client:4343` tidak ada listener; menunggu `sim2:57834` yang tidak ada).
-- `predictor/`: server Python (:8088), sudah digantikan `picoquic-lstm`.
-- `endpoint/`, `interop/`: template/stub upstream, tidak dipakai.
-- `docs/`: ~25 ribu baris riset/rencana paper; mayoritas tidak sesuai implementasi aktual.
+### Dokumen lain
+- `docs/`: 2 ringkasan riset paper (`PAPER-ANALYSIS-FINAL-SUMMARY.md`,
+  `PAPER-REVIEWS-COMPREHENSIVE-ID.md`).
+- `NS3_COMPILATION_GUIDE.md`, `WEB_PANEL_GUIDE.md`: panduan lama dari dosen (path `/home/ross`
+  sudah basi).
 
 ## Available Scenarios
 
@@ -163,7 +160,7 @@ dosen tidak ada, jadi `picoquic-lstm/train.py` melatih pengganti: LSTM hidden 32
 | `SCENARIO0` / `SCENARIO1` | — | Scenario untuk `sim` / `sim-1` |
 | `MODEL` | `/model/model.onnx` | Path model LSTM (mount `./model`) |
 | `ENABLE_4G` | `false` | Aktifkan jalur 4G di client |
-| `STEER_MODE` | `predictive` | `predictive` / `threshold` / `reactive` / `off` |
+| `STEER_MODE` | `predictive` | `off` / `predictive` / `reactive` / `threshold` / `multipath` / `priority` / `lstmsched`; salah ketik diam-diam jadi `predictive` |
 | `SIM_TIME` | `300` | Durasi (detik) |
 | `SEED`, `MAX_SPEED`, `BULK` | — | Mobility/traffic |
 | `SERVER_WIFI_IP`, `SERVER_4G_IP`, `LOCAL_4G_IP` | set di compose | Alamat jalur multipath |

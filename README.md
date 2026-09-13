@@ -1,195 +1,66 @@
-# Network Simulator for QUIC benchmarking
+# QUIC27 — AI-Driven Multipath QUIC Handover Simulator
 
-This project builds a test framework that can be used for benchmarking and
-measuring the performance of QUIC implementations under various network
-conditions. It uses the [ns-3](https://www.nsnam.org/) network simulator for
-simulating network conditions and cross-traffic, and for bridging the real world
-with the simulated world. It uses docker for isolating and coercing traffic
-between the client and server to flow through the simulated network.
+Riset network simulator untuk uji **multipath QUIC (MP-QUIC)** dengan skenario handover WiFi↔4G
+pada use case **agrikultur** (sensor traktor bergerak). Basis framework adalah QUIC Network
+Simulator (ns-3 + Docker), dikembangkan dengan **LSTM predictor** yang memprediksi handover dari
+RSSI/jarak, lalu dipakai scheduler MP-QUIC untuk memindah trafik ke jalur 4G secara proaktif,
+dibanding reactive (baseline).
 
-## Framework
+> ⚠️ Wajib dijalankan di Ubuntu Linux murni (misalnya VM VirtualBox) dengan Docker Engine native,
+> bukan Docker Desktop/WSL2: ns-3 `EmuFdNetDevice` butuh raw socket langsung ke interface Linux.
 
-The framework uses docker-compose to compose three docker images: the network
-simulator (as found in the [sim](sim) directory), and a client and a server (as
-found in the individual QUIC implementation directories, or for a simple shell,
-the [endpoint](endpoint) directory).
-
-The framework uses two networks on the host machine: `leftnet` (IPv4
-193.167.0.0/24, IPv6 fd00:cafe:cafe:0::/64) and `rightnet` (IPv4
-193.167.100.0/24, IPv6 fd00:cafe:cafe:100::/64). `leftnet` is connected to the
-client docker image, and `rightnet` is connected to the server. The ns-3
-simulation sits in the middle and forwards packets between `leftnet` and
-`rightnet`.
+## Arsitektur Jaringan
 
 ```
-      +-----------------------+
-      |      client eth0      |
-      |                       |
-      |     193.167.0.100     |
-      | fd00:cafe:cafe:0::100 |
-      +----------+------------+
-                 |
-                 |
-      +----------+------------+
-      |     docker-bridge     |
-      |                       |
-      |      193.167.0.1      |
-      |  fd00:cafe:cafe:0::1  |
-+-----------------------------------+
-|     |         eth0          |     |
-|     |                       |     |
-|     |      193.167.0.2      |     |
-|     |  fd00:cafe:cafe:0::2  |     |
-|     +----------+------------+     |
-|                |                  |
-|                |                  |
-|     +----------+------------+     |
-|     |         ns3           |     |
-|     +----------+------------+     |
-|                |                  |
-|                |                  |
-|     +----------+------------+     |
-|     |         eth1          |     |
-|     |                       |     |
-|     |     193.167.100.2     |     |
-|     | fd00:cafe:cafe:100::2 |  sim|
-+-----------------------------------+
-      |     docker-bridge     |
-      |                       |
-      |     193.167.100.1     |
-      | fd00:cafe:cafe:100::1 |
-      +----------+------------+
-                 |
-                 |
-      +----------+------------+
-      |      server eth0      |
-      |                       |
-      |    193.167.100.100    |
-      |fd00:cafe:cafe:100::100|
-      +-----------------------+
+client (agri_sensor)                                  server (agri_gateway)
+ 193.167.0.100 ─ leftnet0 ─ sim   (WiFi, 50Mbps/2ms)  ─ rightnet0 ─ 193.167.100.100
+ 193.167.4.100 ─ leftnet1 ─ sim-1 (4G,  10Mbps/50ms)  ─ rightnet1 ─ 193.167.6.100
 ```
 
+- `sim` / `sim-1` = ns-3 `EmuFdNetDevice`, meneruskan paket lewat raw socket dan menerapkan
+  delay/bandwidth/loss.
+- Runner utama `test-agriculture-dualpath.sh` memakai `sim` + `sim-1`. Alternatif: scenario
+  `agriculture-handover` (satu ns-3 menangani WiFi+4G sekaligus).
 
-## Building your own QUIC docker image
+## Komponen
 
-The [endpoint](endpoint) directory contains the base Docker image for an
-endpoint Docker container.  The pre-built image of this container is available
-on
-[dockerhub](https://hub.docker.com/r/martenseemann/quic-network-simulator-endpoint).
+| Komponen | Peran |
+|---|---|
+| `sim/`, `sim-1/` | ns-3 network simulator, scenario di `scenarios/` |
+| `picoquic-app/` | Endpoint MP-QUIC (C): `agri_sensor.c` (client, mobilitas + RSSI + LSTM tiap 3 s) & `agri_gateway.c` (server) |
+| `picoquic-app/picoquic-patch/` | Scheduler LSTM-weighted: override `paths.c`/`picoquic.h`/`picoquic_internal.h` picoquic commit `c6ae40c` |
+| `picoquic-lstm/` | LSTM predictor C via ONNX Runtime (10 fitur dari RSSI/jarak, threshold 0.75) + `train.py` |
+| `model/` | `model.onnx` sementara, di-mount ke container client |
+| `vm4-csv1..5/` | Dataset training LSTM (5 run) |
+| `run-comparison.sh`, `analyze_runs.py` | Eksperimen SEED × `STEER_MODE` dan agregasi hasil |
+| `web-panel/` | GUI FastAPI + uvicorn untuk menjalankan simulasi dan melihat log (belum sinkron dengan compose) |
+| `predictor/` | Referensi Python derivasi fitur (server HTTP lamanya tidak dipakai) |
+| `docs/` | Ringkasan riset paper |
 
-Follow these steps to set up your own QUIC implementation:
+## Menjalankan
 
-1. Create a new directory for your implementation (say, my_quic_impl). You will
-   create two files in this directory: `Dockerfile` and `run_endpoint.sh`, as
-   described below.
+```bash
+docker compose build                             # sekali; ns-3 butuh ±1–1,5 jam per image
+SKIP_BUILD=true ./test-agriculture-dualpath.sh   # satu run dual-path
+./run-comparison.sh                              # SEED × STEER_MODE → results/summary.csv
+```
 
-1.  Copy the Dockerfile below and add the commands to build your QUIC
-    implementation.
+Detail perintah, env var, dan catatan teknis ada di `CLAUDE.md`.
 
-    ```dockerfile
-    FROM martenseemann/quic-network-simulator-endpoint:latest
+## Alur Kerja (Proactive Handover)
 
-    # download and build your QUIC implementation
-    # [ DO WORK HERE ]
+1. `agri_sensor` tiap 3 detik menghitung posisi/RSSI dari model mobilitas, lalu `lstm_predictor`
+   (ONNX) menghasilkan probabilitas handover.
+2. Kalau `imminent=1` (prob > 0.75, RSSI mendekati −85 dBm), trafik dipindah ke 4G **sebelum**
+   WiFi drop.
+3. Pembanding: `STEER_MODE=reactive` / `threshold` / `off`.
+4. Metrik: latensi handover, paket hilang, pemulihan throughput, lead-time.
 
-    # copy run script and run it
-    COPY run_endpoint.sh .
-    RUN chmod +x run_endpoint.sh
-    ENTRYPOINT [ "./run_endpoint.sh" ]
-    ```
+## Status
 
-1. Now, copy the script below into `run_endpoint.sh`, and add commands as
-   instructed. Logs should be recorded in `/logs` for them to be available
-   after simulation completion (more on this later).
-
-    ```bash
-    #!/bin/bash
-    
-    # Set up the routing needed for the simulation
-    /setup.sh
-
-    # The following variables are available for use:
-    # - ROLE contains the role of this execution context, client or server
-    # - SERVER_PARAMS contains user-supplied command line parameters
-    # - CLIENT_PARAMS contains user-supplied command line parameters
-
-    if [ "$ROLE" == "client" ]; then
-        # Wait for the simulator to start up.
-        /wait-for-it.sh sim:57832 -s -t 30
-        [ INSERT COMMAND TO RUN YOUR QUIC CLIENT ]
-    elif [ "$ROLE" == "server" ]; then
-        [ INSERT COMMAND TO RUN YOUR QUIC SERVER ]
-    fi
-    ```
-
-For an example, have a look at the [quic-go
-setup](https://github.com/marten-seemann/quic-go-docker) or the [quicly
-setup](https://github.com/h2o/h2o-qns).
-
-
-## Running a Simulation
-
-1. From the quic-network-simulator directory, first build the necessary images:
-
-   ```
-   CLIENT=[client directory name] \
-   SERVER=[server directory name] \
-   docker-compose build
-   ```
-
-   Note that you will need to run this build command any time you change the
-   client or server implementation, `Dockerfile`, or `run_endpoint.sh` file.
-
-   For instance:
-
-   ```
-   CLIENT="my_quic_impl" \
-   SERVER="another_quic_impl" \
-   docker-compose build
-   ```
-
-1. You will want to run the setup with a scenario. The scenarios that are
-   currently provided are listed below:
-   
-   * [Simple point-to-point link, with configurable link properties](sim/scenarios/simple-p2p)
-
-   * [Single TCP connection running over a configurable point-to-point link](sim/scenarios/tcp-cross-traffic)
-
-   You can now run the experiment as follows:
-   ```
-   CLIENT=[client directory name] \
-   CLIENT_PARAMS=[params to client] \
-   SERVER=[server directory name] \
-   SERVER_PARAMS=[params to server] \
-   SCENARIO=[scenario] \
-   docker-compose up
-   ```
-
-   SERVER_PARAMS and CLIENT_PARAMS may be omitted if the corresponding QUIC
-   implementations do not require them.
-
-   For instance, the following command runs a simple point-to-point scenario and
-   specifies a command line parameter for only the client implementation:
-
-   ```
-   CLIENT="my_quic_impl" \
-   CLIENT_PARAMS="-p /10000.txt" \
-   SERVER="another_quic_impl" \
-   SCENARIO="simple-p2p --delay=15ms --bandwidth=10Mbps --queue=25" \
-   docker-compose up
-   ```
-
-   A mounted directory is provided for recording logs from the endpoints.
-   docker-compose creates a `logs/server` and `logs/client` directory from
-   the directory from which it is run. Inside the docker container, the
-   directory is available as `/logs`.
-
-
-## Debugging and FAQs
-
-1. With the server (similarly for the client) up and running, you can get a root
-   shell in the server docker container using the following:
-
-   ```bash
-   docker exec -it server /bin/bash
-   ```
+- `model/model.onnx` adalah model **sementara** (dilatih dari `vm4-csv` dengan
+  `picoquic-lstm/train.py`), bukan model asli.
+- Desain eksperimen (biaya aktivasi 4G, idle timeout, metrik `lost`, jendela outage) masih perlu
+  diputuskan; hasil perbandingan mode dengan setting default belum valid.
+- Web panel belum sinkron dengan compose.
+- Isi repo asli dari dosen tersimpan di tag git `dosen-snapshot`.
