@@ -82,9 +82,10 @@ tiap run), `collect-lstm-data.sh` (rusak: folder `agri-sensor/` tidak ada), `tes
 - ns-3 3.46.1, `EmuFdNetDevice`; scenario C++ di `scenarios/` dicompile saat `docker build`.
 - `run.sh`: promiscuous mode + iptables DROP (paksa traffic lewat ns-3), lalu jalankan scenario.
 - Butuh `NET_ADMIN` + `NET_RAW`. PCAP ke `/logs/`.
-- ⚠️ Scenario `wifi-outage` hanya ada di `sim/scenarios/`, tidak di `sim-1/` — padahal
-  `run-comparison.sh` (default `CELL_WARMUP=4`) menjalankannya di `sim-1`. Kalau ubah scenario,
-  sinkronkan kedua folder.
+- `wifi-outage` ada di `sim/` dan `sim-1/` (salinan identik; rute WiFi/4G dipilih dari IP kiri).
+  Kalau ubah scenario, sinkronkan kedua folder.
+- Helper ns-3 dan `run.sh` meng-hard-code `eth0` = kiri, `eth1` = kanan. Docker tidak menjamin urutan
+  interface, jadi compose mem-pin `interface_name` (butuh Compose ≥ 2.36). Jangan dihapus.
 
 ### Endpoint — `picoquic-app/` (dipakai compose `client` & `server`, image `picoquic-agri:local`)
 - `agri_sensor.c` (client): model mobilitas + RSSI, LSTM tiap 3 s, probe jalur 4G via
@@ -141,7 +142,7 @@ script training tidak ada. Tanpa model, sensor jalan tanpa prediksi (runner hany
 | Scenario | Parameters | Keterangan |
 |---|---|---|
 | `agriculture-handover` | `--bandwidth`, `--delay`, `--cellular-bw`, `--cellular-delay`, `--signal-based`, `--rssi-threshold`, `--speed`, `--sim-time`, `--path-loss` | Utama: WiFi+4G di satu ns-3, handover RSSI/time-based, ekspor data LSTM |
-| `wifi-outage` | lihat source | Hanya di `sim/`; dipakai `test-agriculture-dualpath.sh` |
+| `wifi-outage` | lihat source | Di `sim/` dan `sim-1/`; dipakai `test-agriculture-dualpath.sh` |
 | `simple-p2p` | `--delay`, `--bandwidth`, `--queue` | Point-to-point (sudah ada fix static route) |
 | `drop-rate`, `corrupt-rate`, `blackhole` | `--rate` | Drop/korupsi paket |
 | `tcp-cross-traffic`, `udp-cross-traffic` | `--delay`, `--bandwidth`, `--queue` | Background traffic |

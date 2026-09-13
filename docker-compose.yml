@@ -14,13 +14,17 @@ services:
       - NET_ADMIN
     expose:
       - "57832"
+    # ns-3 helper and run.sh hard-code eth0=left / eth1=right; Docker does not guarantee
+    # interface order across multiple networks, so pin the names (Compose >= 2.36).
     networks:
       leftnet0:
         ipv4_address: 193.167.0.2
         ipv6_address: fd00:cafe:cafe:0::2
+        interface_name: eth0
       rightnet0:
         ipv4_address: 193.167.100.2
         ipv6_address: fd00:cafe:cafe:100::2
+        interface_name: eth1
 
   sim-1:
     build: ./sim-1
@@ -41,9 +45,11 @@ services:
       leftnet1:
         ipv4_address: 193.167.4.2
         ipv6_address: fd00:cafe:cafe:4::2
+        interface_name: eth0
       rightnet1:
         ipv4_address: 193.167.6.2
         ipv6_address: fd00:cafe:cafe:6::2
+        interface_name: eth1
 
   sim2:
     build:
@@ -184,7 +190,7 @@ networks:
   leftnet0:
     driver: bridge
     driver_opts:
-      com.docker.network.bridge.enable_ip_masquerade: 'false'
+      com.docker.network.bridge.enable_ip_masquerade: "false"
     enable_ipv6: true
     ipam:
       config:
@@ -193,7 +199,7 @@ networks:
   rightnet0:
     driver: bridge
     driver_opts:
-      com.docker.network.bridge.enable_ip_masquerade: 'false'
+      com.docker.network.bridge.enable_ip_masquerade: "false"
     enable_ipv6: true
     ipam:
       config:
@@ -202,7 +208,7 @@ networks:
   leftnet1:
     driver: bridge
     driver_opts:
-      com.docker.network.bridge.enable_ip_masquerade: 'false'
+      com.docker.network.bridge.enable_ip_masquerade: "false"
     enable_ipv6: true
     ipam:
       config:
@@ -211,7 +217,7 @@ networks:
   rightnet1:
     driver: bridge
     driver_opts:
-      com.docker.network.bridge.enable_ip_masquerade: 'false'
+      com.docker.network.bridge.enable_ip_masquerade: "false"
     enable_ipv6: true
     ipam:
       config:
@@ -220,7 +226,7 @@ networks:
   leftnet2:
     driver: bridge
     driver_opts:
-      com.docker.network.bridge.enable_ip_masquerade: 'false'
+      com.docker.network.bridge.enable_ip_masquerade: "false"
     enable_ipv6: true
     ipam:
       config:
@@ -229,7 +235,7 @@ networks:
   rightnet2:
     driver: bridge
     driver_opts:
-      com.docker.network.bridge.enable_ip_masquerade: 'false'
+      com.docker.network.bridge.enable_ip_masquerade: "false"
     enable_ipv6: true
     ipam:
       config:
