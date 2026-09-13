@@ -91,6 +91,12 @@ memulihkan.
 - `agri_sensor.c` (client): model mobilitas + RSSI, LSTM tiap 3 s, probe jalur 4G via
   `picoquic_probe_new_path`, push record JSON.
 - `agri_gateway.c` (server): sink data, multipath enabled, tanpa ML.
+- Keduanya menangani SIGTERM (mereka PID 1 di container), jadi `docker stop` selesai ±1–2,5 s, bukan
+  menunggu SIGKILL 10 s. Flag stop dicek di **setiap** callback packet loop, karena `picoquic`
+  menimpa nilai `ret` dari `time_check` di putaran yang sama.
+- ⚠️ Karena alasan yang sama, `SIM_TIME` di `agri_sensor` praktis tidak menghentikan klien (bug lama:
+  `TERMINATE` hanya dikembalikan dari `time_check`). Durasi run diatur runner, yang mematikan
+  container di akhir. Memperbaikinya akan mengubah jumlah record per run, jadi tunggu keputusan.
 - **Scheduler LSTM sebenarnya ada di `picoquic-patch/`**: override file utuh `paths.c`,
   `picoquic.h`, `picoquic_internal.h` dari picoquic commit `c6ae40c` (API
   `picoquic_enable_lstm_scheduler()`, `picoquic_set_path_lstm_weight()`, weighted-fair by vtime).
