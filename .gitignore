@@ -12,3 +12,5 @@ __pycache__/
 web-panel/.env
 .venv/
 Progress.md
+Perintah.md
+diag/out/
