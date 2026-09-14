@@ -194,11 +194,9 @@ titik yang sama. Perbedaannya murni dari cara biaya aktivasi 4G disimulasikan.
 
 ## Web panel: yang masih dikerjakan
 
-- Daftar container di status, topologi, konfigurasi, log, terminal, preset, dan API sudah diselaraskan
-  dengan compose: hanya `client`, `server`, `sim`, dan `sim-1`. Referensi lama `sim2`/`client0`
-  sudah dihapus dari web panel.
 - Tombol Start masih memakai default endpoint Go lama (`my-quic-client`/`my-quic-server`) dan belum
   meneruskan `STEER_MODE`/`ENABLE_4G`/`SEED`.
+- Tampilan masih menampilkan `sim2`/`client0` yang sudah dihapus.
 - `/api/lstm/*` membaca path dan kolom yang salah.
 - Keamanan: `/api/debug` tanpa login, CORS `*`, password bawaan.
 

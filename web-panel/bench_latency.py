@@ -138,7 +138,7 @@ async def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="http://127.0.0.1:8080")
     ap.add_argument("--password", required=True)
-    ap.add_argument("--container", default="sim")
+    ap.add_argument("--container", default="sim2")
     ap.add_argument("--seconds", type=float, default=20)
     ap.add_argument(
         "--tabs", type=int, default=4, help="concurrent /api/status pollers"

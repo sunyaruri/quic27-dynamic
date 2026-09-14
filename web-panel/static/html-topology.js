@@ -20,39 +20,51 @@
     }
 
     // Fixed positions (in pixels from container edges)
-    // Layout: Client -> [SIM/SIM-1] -> Server
+    // Layout: Client0 -> SIM2 -> Client -> [SIM/SIM-1] -> Server
     const TOPOLOGY_HEIGHT = 380;
     
     // Network links with subnet information
     const networkLinks = [
-        { from: 'client', to: 'sim', network: 'leftnet0', subnet: '193.167.0.0/24' },
+        { from: 'client0', to: 'sim2', network: 'leftnet2', subnet: '193.167.8.0/24' },
+        { from: 'sim2', to: 'client', network: 'rightnet2', subnet: '193.167.12.0/24' },
+        { from: 'client', to: 'sim', network: 'leftnet', subnet: '193.167.0.0/24' },
         { from: 'client', to: 'sim-1', network: 'leftnet1', subnet: '193.167.4.0/24' },
-        { from: 'sim', to: 'server', network: 'rightnet0', subnet: '193.167.100.0/24' },
+        { from: 'sim', to: 'server', network: 'rightnet', subnet: '193.167.100.0/24' },
         { from: 'sim-1', to: 'server', network: 'rightnet1', subnet: '193.167.6.0/24' }
     ];
 
     // Network interface mapping - which subnet each node uses for each network
     const nodeNetworkIPs = {
+        client0: [
+            { network: 'leftnet2', prefix: '193.167.8.' }
+        ],
+        sim2: [
+            { network: 'leftnet2', prefix: '193.167.8.' },
+            { network: 'rightnet2', prefix: '193.167.12.' }
+        ],
         client: [
-            { network: 'leftnet0', prefix: '193.167.0.' },
+            { network: 'rightnet2', prefix: '193.167.12.' },
+            { network: 'leftnet', prefix: '193.167.0.' },
             { network: 'leftnet1', prefix: '193.167.4.' }
         ],
         sim: [
-            { network: 'leftnet0', prefix: '193.167.0.' },
-            { network: 'rightnet0', prefix: '193.167.100.' }
+            { network: 'leftnet', prefix: '193.167.0.' },
+            { network: 'rightnet', prefix: '193.167.100.' }
         ],
         'sim-1': [
             { network: 'leftnet1', prefix: '193.167.4.' },
             { network: 'rightnet1', prefix: '193.167.6.' }
         ],
         server: [
-            { network: 'rightnet0', prefix: '193.167.100.' },
+            { network: 'rightnet', prefix: '193.167.100.' },
             { network: 'rightnet1', prefix: '193.167.6.' }
         ]
     };
 
     // Node display configuration
     const nodeConfig = {
+        client0: { icon: '💻', label: 'Client0' },
+        sim2: { icon: '🔀', label: 'SIM2' },
         client: { icon: '💻', label: 'Client' },
         sim: { icon: '⚙️', label: 'SIM (ISP0)' },
         'sim-1': { icon: '⚙️', label: 'SIM-1 (ISP1)' },
@@ -116,16 +128,20 @@
             const w = this.width;
             const h = this.height;
             
-            // Keep the two simulated paths centered between the endpoints.
-            const clientX = 100;
-            const simulatorX = w * 0.5;
-            const serverX = w - 100;
+            // Calculate horizontal positions with better spacing
+            const x1 = 80;                    // Client0
+            const x2 = w * 0.22;              // SIM2
+            const x3 = w * 0.42;              // Client
+            const x4 = w * 0.68;              // SIM, SIM-1
+            const x5 = w - 80;                // Server
 
             return {
-                client: { x: clientX, y: h / 2 },
-                sim: { x: simulatorX, y: h * 0.22 },
-                'sim-1': { x: simulatorX, y: h * 0.78 },
-                server: { x: serverX, y: h / 2 }
+                client0: { x: x1, y: h / 2 },
+                sim2: { x: x2, y: h / 2 },
+                client: { x: x3, y: h / 2 },
+                sim: { x: x4, y: h * 0.22 },
+                'sim-1': { x: x4, y: h * 0.78 },
+                server: { x: x5, y: h / 2 }
             };
         }
 

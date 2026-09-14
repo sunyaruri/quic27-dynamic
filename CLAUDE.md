@@ -130,11 +130,10 @@ dosen tidak ada, jadi `picoquic-lstm/train.py` melatih pengganti: LSTM hidden 32
   membekukan seluruh panel. Endpoint yang berat di Docker/file ditulis sebagai `def` (FastAPI
   threadpool). Log live di-push via `/api/ws/logs/*` (thread pembaca + `asyncio.Queue`); polling
   2 s di frontend hanya cadangan. Ukur ulang dengan `web-panel/bench_latency.py`.
-- Daftar container panel sudah sinkron dengan compose (`client`, `server`, `sim`, `sim-1`), tetapi
-  bagian lain belum sinkron: default masih `my-quic-client/server`, `/api/start` masih
+- Belum sinkron dengan compose: default masih `my-quic-client/server`, `/api/start` masih
   `compose up` semua service, env `STEER_MODE/ENABLE_4G/SEED` tidak diteruskan, `/api/lstm/*`
-  baca path/kolom yang salah. Tombol/endpoint untuk build Go dan `analysis/` merujuk file yang
-  sudah dihapus, jadi pasti gagal.
+  baca path/kolom yang salah. Tombol/endpoint untuk build Go, `client0`, `sim2`, dan
+  `analysis/` merujuk file yang sudah dihapus, jadi pasti gagal.
 - Keamanan: password default `quic123` (`.env.example`), `/api/debug` tanpa auth dan
   mengembalikan header Authorization, CORS `*` + credentials.
 - Dikerjakan anggota tim web (lihat alur di bawah) — cek ulang kode sebelum mengasumsikan fitur.

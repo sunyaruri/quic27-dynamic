@@ -535,6 +535,7 @@
   const ispDefaults = {
     isp0: { delay: "1ms", bandwidth: "10Mbps", queue: "2" },
     isp1: { delay: "1ms", bandwidth: "50Mbps", queue: "2" },
+    isp2: { delay: "1ms", bandwidth: "10Mbps", queue: "2" },
   };
 
   // Agriculture scenario ISP defaults (WiFi + 4G)
@@ -553,6 +554,19 @@
       "sim-time": 300,
     },
     isp1: {
+      delay: "2ms",
+      bandwidth: "50Mbps",
+      queue: "100",
+      "cellular-delay": "50ms",
+      "cellular-bw": "10Mbps",
+      "signal-based": true,
+      "rssi-threshold": -85,
+      cutoff: 100,
+      speed: 5,
+      "path-loss": 3.5,
+      "sim-time": 300,
+    },
+    isp2: {
       delay: "2ms",
       bandwidth: "50Mbps",
       queue: "100",
@@ -600,7 +614,7 @@
     if (!config) return;
 
     // Render for all ISPs
-    ["isp0", "isp1"].forEach((isp) => {
+    ["isp0", "isp1", "isp2"].forEach((isp) => {
       const container = document.getElementById(`${isp}-params`);
       if (!container) return;
 
@@ -698,12 +712,15 @@
     const scenarioType = document.getElementById("scenario-type").value;
     const params0 = getScenarioParams("isp0");
     const params1 = getScenarioParams("isp1");
+    const params2 = getScenarioParams("isp2");
 
     const preview0 = document.getElementById("preview-scenario0");
     const preview1 = document.getElementById("preview-scenario1");
+    const preview2 = document.getElementById("preview-scenario2");
 
     preview0.textContent = buildScenarioCommand(scenarioType, params0);
     preview1.textContent = buildScenarioCommand(scenarioType, params1);
+    preview2.textContent = buildScenarioCommand(scenarioType, params2);
   }
 
   // Simulation Control
@@ -714,10 +731,12 @@
     const scenarioType = document.getElementById("scenario-type").value;
     const params0 = getScenarioParams("isp0");
     const params1 = getScenarioParams("isp1");
+    const params2 = getScenarioParams("isp2");
 
     const config = {
       scenario0: buildScenarioCommand(scenarioType, params0),
       scenario1: buildScenarioCommand(scenarioType, params1),
+      scenario2: buildScenarioCommand(scenarioType, params2),
       client_params: elements.clientParams.value,
       server_params: elements.serverParams.value,
       client: elements.clientImage.value,
@@ -1274,6 +1293,7 @@ ${result.data.networks || "No networks"}
     // Build buttons - Go binaries
     const buildGoAllBtn = document.getElementById("build-go-all-btn");
     const buildGoClientBtn = document.getElementById("build-go-client-btn");
+    const buildGoClient0Btn = document.getElementById("build-go-client0-btn");
     const buildGoServerBtn = document.getElementById("build-go-server-btn");
 
     if (buildGoAllBtn)
@@ -1281,6 +1301,10 @@ ${result.data.networks || "No networks"}
     if (buildGoClientBtn)
       buildGoClientBtn.addEventListener("click", () =>
         buildGoBinaries("client"),
+      );
+    if (buildGoClient0Btn)
+      buildGoClient0Btn.addEventListener("click", () =>
+        buildGoBinaries("client0"),
       );
     if (buildGoServerBtn)
       buildGoServerBtn.addEventListener("click", () =>
@@ -1291,6 +1315,7 @@ ${result.data.networks || "No networks"}
     const buildAllBtn = document.getElementById("build-all-btn");
     const buildSimBtn = document.getElementById("build-sim-btn");
     const buildClientBtn = document.getElementById("build-client-btn");
+    const buildClient0Btn = document.getElementById("build-client0-btn");
     const buildServerBtn = document.getElementById("build-server-btn");
 
     if (buildAllBtn)
@@ -1299,12 +1324,15 @@ ${result.data.networks || "No networks"}
       buildSimBtn.addEventListener("click", () => buildImages("sim"));
     if (buildClientBtn)
       buildClientBtn.addEventListener("click", () => buildImages("client"));
+    if (buildClient0Btn)
+      buildClient0Btn.addEventListener("click", () => buildImages("client0"));
     if (buildServerBtn)
       buildServerBtn.addEventListener("click", () => buildImages("server"));
 
     // Restart simulator buttons
     const restartSim0Btn = document.getElementById("restart-sim0-btn");
     const restartSim1Btn = document.getElementById("restart-sim1-btn");
+    const restartSim2Btn = document.getElementById("restart-sim2-btn");
 
     if (restartSim0Btn) {
       restartSim0Btn.addEventListener("click", () => {
@@ -1318,6 +1346,13 @@ ${result.data.networks || "No networks"}
         const scenario =
           document.getElementById("preview-scenario1").textContent;
         restartSimulator("sim-1", scenario);
+      });
+    }
+    if (restartSim2Btn) {
+      restartSim2Btn.addEventListener("click", () => {
+        const scenario =
+          document.getElementById("preview-scenario2").textContent;
+        restartSimulator("sim2", scenario);
       });
     }
 
