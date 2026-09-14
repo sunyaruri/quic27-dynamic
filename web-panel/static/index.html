@@ -89,22 +89,12 @@
                     <button id="restart-sim1-btn" class="btn btn-small btn-secondary">Restart ISP1 Simulator</button>
                 </div>
 
-                <!-- ISP2 Parameters -->
-                <div class="isp-config">
-                    <h3>ISP2 (sim2) Configuration</h3>
-                    <div id="isp2-params" class="scenario-params">
-                        <!-- Dynamic fields for ISP2 -->
-                    </div>
-                    <button id="restart-sim2-btn" class="btn btn-small btn-secondary">Restart ISP2 Simulator</button>
-                </div>
-
                 <!-- Generated Commands Preview -->
                 <div class="form-group">
                     <label>Generated Commands</label>
                     <div id="command-preview" class="command-preview">
                         <div><strong>ISP0:</strong> <span id="preview-scenario0">simple-p2p --delay=1ms --bandwidth=10Mbps --queue=2</span></div>
                         <div><strong>ISP1:</strong> <span id="preview-scenario1">simple-p2p --delay=1ms --bandwidth=50Mbps --queue=2</span></div>
-                        <div><strong>ISP2:</strong> <span id="preview-scenario2">simple-p2p --delay=1ms --bandwidth=10Mbps --queue=2</span></div>
                     </div>
                 </div>
 
@@ -178,7 +168,6 @@
                     <div class="panel-actions">
                         <button id="build-go-all-btn" class="btn btn-secondary">Build All Binaries</button>
                         <button id="build-go-client-btn" class="btn btn-secondary">Build Client Binaries</button>
-                        <button id="build-go-client0-btn" class="btn btn-secondary">Build Client0 Binary</button>
                         <button id="build-go-server-btn" class="btn btn-secondary">Build Server Binary</button>
                     </div>
                 </div>
@@ -191,7 +180,6 @@
                         <button id="build-all-btn" class="btn btn-secondary">Build All</button>
                         <button id="build-sim-btn" class="btn btn-secondary">Build Simulators</button>
                         <button id="build-client-btn" class="btn btn-secondary">Build Clients</button>
-                        <button id="build-client0-btn" class="btn btn-secondary">Build Client0</button>
                         <button id="build-server-btn" class="btn btn-secondary">Build Server</button>
                     </div>
                 </div>
@@ -219,8 +207,6 @@
                     <button class="log-tab" data-container="server">Server</button>
                     <button class="log-tab" data-container="sim">Sim (ISP0)</button>
                     <button class="log-tab" data-container="sim-1">Sim-1 (ISP1)</button>
-                    <button class="log-tab" data-container="sim2">Sim2</button>
-                    <button class="log-tab" data-container="client0">Client0</button>
                 </div>
                 <div class="log-controls">
                     <button id="log-clear-btn" class="btn btn-small btn-secondary">Clear</button>
@@ -242,7 +228,6 @@
                     <button class="file-log-tab active" data-log-type="client">Client Log</button>
                     <button class="file-log-tab" data-log-type="client-server">Client Server Log</button>
                     <button class="file-log-tab" data-log-type="server">Server Log</button>
-                    <button class="file-log-tab" data-log-type="client0">Client0 Log</button>
                 </div>
                 <div class="log-controls">
                     <button id="file-log-clear-btn" class="btn btn-small btn-secondary">Clear</button>
@@ -267,8 +252,6 @@
                         <option value="server">Server</option>
                         <option value="sim">Sim (ISP0)</option>
                         <option value="sim-1">Sim-1 (ISP1)</option>
-                        <option value="sim2">Sim2</option>
-                        <option value="client0">Client0</option>
                     </select>
                     <button id="terminal-connect-btn" class="btn btn-small btn-primary">Connect</button>
                     <button id="terminal-disconnect-btn" class="btn btn-small btn-secondary" disabled>Disconnect</button>
@@ -289,7 +272,7 @@
         <div id="toast" class="toast hidden"></div>
     </div>
 
-    <script src="/static/html-topology.js?v=8"></script>
-    <script src="/static/app.js?v=31"></script>
+    <script src="/static/html-topology.js?v=9"></script>
+    <script src="/static/app.js?v=32"></script>
 </body>
 </html>

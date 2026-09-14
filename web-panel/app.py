@@ -59,7 +59,7 @@ BASE_DIR = Path(__file__).parent.parent
 COMPOSE_FILE = BASE_DIR / "docker-compose.yml"
 
 # Container names
-CONTAINERS = ["client", "server", "sim", "sim-1", "sim2", "client0"]
+CONTAINERS = ["client", "server", "sim", "sim-1"]
 
 # Password hashing
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -105,7 +105,6 @@ class LoginRequest(BaseModel):
 class StartRequest(BaseModel):
     scenario0: str = "simple-p2p --delay=1ms --bandwidth=10Mbps --queue=2"
     scenario1: str = "simple-p2p --delay=1ms --bandwidth=50Mbps --queue=2"
-    scenario2: str = "simple-p2p --delay=1ms --bandwidth=10Mbps --queue=2"
     client_params: str = ""
     server_params: str = ""
     client: str = "my-quic-client"
@@ -399,7 +398,6 @@ async def start_simulation(
         "SERVER": request.server,
         "SCENARIO0": request.scenario0,
         "SCENARIO1": request.scenario1,
-        "SCENARIO2": request.scenario2,
         "CLIENT_PARAMS": request.client_params if request.client_params else "",
         "SERVER_PARAMS": request.server_params if request.server_params else "",
     }
@@ -421,7 +419,7 @@ async def start_simulation(
         )
 
     logs_dir = BASE_DIR / "logs"
-    for subdir in ["client", "server", "sim", "sim-1", "sim2", "client0"]:
+    for subdir in CONTAINERS:
         (logs_dir / subdir).mkdir(parents=True, exist_ok=True)
     steps_completed.append("✓ Logs directories created")
 
@@ -452,7 +450,6 @@ async def start_simulation(
             "server": request.server,
             "scenario0": request.scenario0,
             "scenario1": request.scenario1,
-            "scenario2": request.scenario2,
         },
         "status": await asyncio.to_thread(get_all_statuses),
     }
@@ -772,47 +769,42 @@ async def get_scenarios(depends: bool = Depends(require_auth)):
             "name": "Fast - Low Latency",
             "scenario0": "simple-p2p --delay=1ms --bandwidth=10Mbps --queue=2",
             "scenario1": "simple-p2p --delay=1ms --bandwidth=50Mbps --queue=2",
-            "scenario2": "simple-p2p --delay=1ms --bandwidth=10Mbps --queue=2",
         },
         {
             "name": "Slow - High Latency",
             "scenario0": "simple-p2p --delay=100ms --bandwidth=1Mbps --queue=10",
             "scenario1": "simple-p2p --delay=50ms --bandwidth=5Mbps --queue=10",
-            "scenario2": "simple-p2p --delay=50ms --bandwidth=5Mbps --queue=10",
         },
         {
             "name": "Packet Loss",
             "scenario0": "drop-rate --rate=0.01",
             "scenario1": "drop-rate --rate=0.05",
-            "scenario2": "drop-rate --rate=0.01",
         },
         {
             "name": "Cross Traffic (TCP)",
             "scenario0": "tcp-cross-traffic --delay=50ms --bandwidth=10Mbps --queue=10",
             "scenario1": "tcp-cross-traffic --delay=50ms --bandwidth=10Mbps --queue=10",
-            "scenario2": "tcp-cross-traffic --delay=50ms --bandwidth=10Mbps --queue=10",
         },
         {
             "name": "Cross Traffic (UDP)",
             "scenario0": "udp-cross-traffic --delay=50ms --bandwidth=10Mbps --queue=10",
             "scenario1": "udp-cross-traffic --delay=50ms --bandwidth=10Mbps --queue=10",
-            "scenario2": "udp-cross-traffic --delay=50ms --bandwidth=10Mbps --queue=10",
         },
     ]
     return {"scenarios": scenarios}
 
 
 class BuildRequest(BaseModel):
-    target: str = "all"  # all, sim, client, client0, server
+    target: str = "all"  # all, sim, client, server
     go_binaries: bool = False  # If True, build Go binaries locally first
 
 
 class GoBuildRequest(BaseModel):
-    target: str = "all"  # all, client, client0, server
+    target: str = "all"  # all, client, server
 
 
 class RestartSimRequest(BaseModel):
-    simulator: str  # sim, sim-1, sim2
+    simulator: str  # sim, sim-1
     scenario: str
 
 
@@ -828,10 +820,9 @@ async def build_images(request: BuildRequest, depends: bool = Depends(require_au
     )
 
     targets = {
-        "all": ["sim", "sim-1", "sim2", "client", "client0", "server"],
-        "sim": ["sim", "sim-1", "sim2"],
-        "client": ["client", "client0"],
-        "client0": ["client0"],
+        "all": ["sim", "sim-1", "client", "server"],
+        "sim": ["sim", "sim-1"],
+        "client": ["client"],
         "server": ["server"],
     }
 
@@ -860,9 +851,8 @@ async def build_images(request: BuildRequest, depends: bool = Depends(require_au
         else:
             # Build binaries based on target
             go_targets = {
-                "all": ["client", "client0", "server"],
-                "client": ["client", "client0"],
-                "client0": ["client0"],
+                "all": ["client", "server"],
+                "client": ["client"],
                 "server": ["server"],
                 "sim": [],  # No Go binaries for simulators
             }
@@ -890,27 +880,6 @@ async def build_images(request: BuildRequest, depends: bool = Depends(require_au
                             errors.append(
                                 f"Failed to build my-quic-client/{binary}: {stderr.decode()}"
                             )
-
-                elif go_target == "client0":
-                    # Build client0 binary
-                    logger.info(f"Building {go_target} Go binary...")
-                    build_result = await asyncio.create_subprocess_exec(
-                        "go",
-                        "build",
-                        "-o",
-                        "quic-client",
-                        "main.go",
-                        cwd=BASE_DIR / "client0",
-                        stdout=asyncio.subprocess.PIPE,
-                        stderr=asyncio.subprocess.PIPE,
-                    )
-                    stdout, stderr = await build_result.communicate()
-                    if build_result.returncode == 0:
-                        steps_completed.append("✓ Built client0/quic-client")
-                    else:
-                        errors.append(
-                            f"Failed to build client0/quic-client: {stderr.decode()}"
-                        )
 
                 elif go_target == "server":
                     # Build server binary
@@ -984,9 +953,8 @@ async def build_go_binaries(
 
     # Build binaries based on target
     go_targets = {
-        "all": ["client", "client0", "server"],
-        "client": ["client", "client0"],
-        "client0": ["client0"],
+        "all": ["client", "server"],
+        "client": ["client"],
         "server": ["server"],
     }
     go_targets_to_build = go_targets.get(request.target, go_targets["all"])
@@ -1013,25 +981,6 @@ async def build_go_binaries(
                     errors.append(
                         f"Failed to build my-quic-client/{binary}: {stderr.decode()}"
                     )
-
-        elif go_target == "client0":
-            # Build client0 binary
-            logger.info(f"Building {go_target} Go binary...")
-            build_result = await asyncio.create_subprocess_exec(
-                "go",
-                "build",
-                "-o",
-                "quic-client",
-                "main.go",
-                cwd=BASE_DIR / "client0",
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-            stdout, stderr = await build_result.communicate()
-            if build_result.returncode == 0:
-                steps_completed.append("✓ Built client0/quic-client")
-            else:
-                errors.append(f"Failed to build client0/quic-client: {stderr.decode()}")
 
         elif go_target == "server":
             # Build server binary
@@ -1080,10 +1029,10 @@ async def restart_simulator(
         f"Restarting simulator {request.simulator} with scenario: {request.scenario}"
     )
 
-    if request.simulator not in ["sim", "sim-1", "sim2"]:
+    if request.simulator not in ["sim", "sim-1"]:
         return {
             "success": False,
-            "error": f"Unknown simulator: {request.simulator}. Use 'sim', 'sim-1', or 'sim2'",
+            "error": f"Unknown simulator: {request.simulator}. Use 'sim' or 'sim-1'",
         }
 
     steps_completed = []
@@ -1102,7 +1051,7 @@ async def restart_simulator(
             errors.append(f"Warning: Failed to stop {request.simulator}")
 
         # Step 2: Update environment variable for the scenario
-        env_var_map = {"sim": "SCENARIO0", "sim-1": "SCENARIO1", "sim2": "SCENARIO2"}
+        env_var_map = {"sim": "SCENARIO0", "sim-1": "SCENARIO1"}
         env_var = env_var_map[request.simulator]
 
         # Step 3: Start the simulator with new scenario
@@ -1209,9 +1158,7 @@ async def cleanup_resources(
                 "rmi",
                 "quic-network-simulator:local",
                 "quic-network-simulator-sim1:local",
-                "quic-network-simulator-sim2:local",
                 "my-quic-client",
-                "client0:local",
                 "my-quic-server",
             ],
             {},
@@ -1291,11 +1238,11 @@ async def health_check():
 def get_file_logs(
     log_type: str, depends: bool = Depends(require_auth), tail: int = 100
 ):
-    """Get logs from file system (client.log, server.log, client0.log, or client-server.log)"""
-    if log_type not in ["client", "server", "client0", "client-server"]:
+    """Get logs from file system (client.log, server.log, or client-server.log)"""
+    if log_type not in ["client", "server", "client-server"]:
         raise HTTPException(
             status_code=400,
-            detail="Invalid log type. Use 'client', 'server', 'client0', or 'client-server'",
+            detail="Invalid log type. Use 'client', 'server', or 'client-server'",
         )
 
     # Handle special case: client-server log is in /logs/client/server.log

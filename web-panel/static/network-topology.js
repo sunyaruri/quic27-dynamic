@@ -34,16 +34,12 @@
     // Topology data structure
     const topologyData = {
         nodes: [
-            { id: 'client0', name: 'Client0', type: 'client', icon: '💻', x: 120, y: 325 },
-            { id: 'sim2', name: 'SIM2', type: 'router', icon: '🔀', x: 370, y: 325 },
-            { id: 'client', name: 'Client', type: 'client', icon: '💻', x: 620, y: 325 },
-            { id: 'sim', name: 'SIM ISP0', type: 'simulator', icon: '⚙️', x: 870, y: 175 },
-            { id: 'sim-1', name: 'SIM ISP1', type: 'simulator', icon: '⚙️', x: 870, y: 475 },
+            { id: 'client', name: 'Client', type: 'client', icon: '💻', x: 120, y: 325 },
+            { id: 'sim', name: 'SIM ISP0', type: 'simulator', icon: '⚙️', x: 620, y: 175 },
+            { id: 'sim-1', name: 'SIM ISP1', type: 'simulator', icon: '⚙️', x: 620, y: 475 },
             { id: 'server', name: 'Server', type: 'server', icon: '🖥️', x: 1120, y: 325 }
         ],
         links: [
-            { source: 'client0', target: 'sim2', label: 'leftnet2' },
-            { source: 'sim2', target: 'client', label: 'rightnet2' },
             { source: 'client', target: 'sim', label: 'ISP0' },
             { source: 'client', target: 'sim-1', label: 'ISP1' },
             { source: 'sim', target: 'server', label: 'ISP0' },
