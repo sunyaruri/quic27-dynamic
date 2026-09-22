@@ -1,6 +1,7 @@
 #include "rebind-error-model.h"
 #include "ns3/core-module.h"
 #include <cassert>
+#include <cstdlib>
 
 using namespace std;
 
@@ -14,7 +15,8 @@ TypeId RebindErrorModel::GetTypeId(void) {
 }
 
 RebindErrorModel::RebindErrorModel()
-    : client("193.167.0.100"), server("193.167.100.100"), nat(client),
+    : client(std::getenv("SIM_CLIENT_IP") ? std::getenv("SIM_CLIENT_IP") : "193.167.0.100"),
+      server(std::getenv("SIM_SERVER_IP") ? std::getenv("SIM_SERVER_IP") : "193.167.100.100"), nat(client),
       rebind_addr(false) {
   rng = CreateObject<UniformRandomVariable>();
 }

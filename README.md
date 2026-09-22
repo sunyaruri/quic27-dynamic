@@ -33,7 +33,7 @@ client (agri_sensor)                                  server (agri_gateway)
 | `model/` | `model.onnx` sementara, di-mount ke container client |
 | `vm4-csv1..5/` | Dataset training LSTM (5 run) |
 | `run-comparison.sh`, `analyze_runs.py` | Eksperimen SEED × `STEER_MODE` dan agregasi hasil |
-| `web-panel/` | GUI FastAPI + uvicorn untuk menjalankan simulasi dan melihat log (belum sinkron dengan compose) |
+| `web-panel/` | GUI FastAPI + uvicorn untuk mengatur topology sim node per jalur, menjalankan simulasi, dan melihat log |
 | `predictor/` | Referensi Python derivasi fitur (server HTTP lamanya tidak dipakai) |
 | `docs/` | Ringkasan riset paper |
 

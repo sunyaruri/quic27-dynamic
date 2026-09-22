@@ -17,6 +17,11 @@
 
 using namespace ns3;
 
+static const char* envOr(const char* name, const char* fallback) {
+  const char* value = getenv(name);
+  return value && *value ? value : fallback;
+}
+
 void onSignal(int signum) {
   std::cout << "Received signal: " << signum << std::endl;
   // see https://gitlab.com/nsnam/ns-3-dev/issues/102
@@ -74,8 +79,39 @@ QuicNetworkSimulatorHelper::QuicNetworkSimulatorHelper() {
   left_node_ = nodes.Get(0);
   right_node_ = nodes.Get(1);
 
-  installNetDevice(left_node_, "eth0", getMacAddress("eth0"), Ipv4InterfaceAddress("193.167.0.2", "255.255.255.0"), Ipv6InterfaceAddress("fd00:cafe:cafe:0::2", 64));
-  installNetDevice(right_node_, "eth1", getMacAddress("eth1"), Ipv4InterfaceAddress("193.167.100.2", "255.255.255.0"), Ipv6InterfaceAddress("fd00:cafe:cafe:100::2", 64));
+  installNetDevice(left_node_, "eth0", getMacAddress("eth0"), Ipv4InterfaceAddress(envOr("SIM_LEFT_IP", "193.167.0.2"), "255.255.255.0"), Ipv6InterfaceAddress("fd00:cafe:cafe:0::2", 64));
+  installNetDevice(right_node_, "eth1", getMacAddress("eth1"), Ipv4InterfaceAddress(envOr("SIM_RIGHT_IP", "193.167.100.2"), "255.255.255.0"), Ipv6InterfaceAddress("fd00:cafe:cafe:100::2", 64));
+}
+
+static Ipv4Address subnetAddress(const char* value) {
+  std::string text(value);
+  return Ipv4Address(text.substr(0, text.find('/')).c_str());
+}
+
+// Each extra simulator sits between two Docker bridge networks. Route QUIC
+// endpoint subnets through the ns-3 link, then toward the neighboring sim.
+static void configureIpv4Routing(Ptr<Node> left, Ptr<Node> right,
+                                  const char* defaultClient, const char* defaultServer) {
+  Ipv4StaticRoutingHelper helper;
+  Ptr<Ipv4> leftIp = left->GetObject<Ipv4>();
+  Ptr<Ipv4> rightIp = right->GetObject<Ipv4>();
+  Ptr<Ipv4StaticRouting> leftRoutes = helper.GetStaticRouting(leftIp);
+  Ptr<Ipv4StaticRouting> rightRoutes = helper.GetStaticRouting(rightIp);
+  const Ipv4Mask mask("255.255.255.0");
+  const Ipv4Address client = subnetAddress(envOr("SIM_CLIENT_SUBNET", defaultClient));
+  const Ipv4Address server = subnetAddress(envOr("SIM_SERVER_SUBNET", defaultServer));
+  const Ipv4Address leftP2p = leftIp->GetAddress(2, 0).GetLocal();
+  const Ipv4Address rightP2p = rightIp->GetAddress(2, 0).GetLocal();
+  leftRoutes->AddNetworkRouteTo(server, mask, rightP2p, 2);
+  rightRoutes->AddNetworkRouteTo(client, mask, leftP2p, 2);
+  const char* previous = getenv("SIM_PREV_IP");
+  const char* next = getenv("SIM_NEXT_IP");
+  if (previous && *previous) {
+    leftRoutes->AddNetworkRouteTo(client, mask, Ipv4Address(previous), 1);
+  }
+  if (next && *next) {
+    rightRoutes->AddNetworkRouteTo(server, mask, Ipv4Address(next), 1);
+  }
 }
 
 void massageIpv6Routing(Ptr<Node> local, Ptr<Node> peer) {
@@ -100,6 +136,7 @@ void QuicNetworkSimulatorHelper::Run(Time duration) {
   signal(SIGKILL, onSignal);
 
   Ipv4GlobalRoutingHelper::PopulateRoutingTables();
+  configureIpv4Routing(left_node_, right_node_, "193.167.0.0/24", "193.167.100.0/24");
 
   // Ipv6GlobalRoutingHelper does not exist - fake it
   massageIpv6Routing(left_node_, right_node_);

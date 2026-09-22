@@ -1,4 +1,5 @@
 logs/
+.active-compose.yml
 results/
 picoquic-app/build/
 picoquic-app/.deps/
