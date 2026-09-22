@@ -210,3 +210,64 @@ python3 web-panel/log_lines.py          # perbaikan no. 2
 python3 web-panel/bench_latency.py --base http://127.0.0.1:<port> --password <pw>   # perbaikan no. 1
 time docker stop client                 # perbaikan no. 3 (saat simulasi berjalan)
 ```
+
+
+---
+
+## Pembaruan 22 September 2026 — revisi web panel dari dosen
+
+Bagian ini mencatat pekerjaan terbaru di branch `web/test` (commit lokal `4bdb84d`).
+Hasil pengukuran VM pada bagian sebelumnya berasal dari pekerjaan sampai 13 September 2026;
+angka-angka tersebut **belum diukur ulang** setelah revisi ini. Bagian “Web panel: yang masih
+dikerjakan” di atas adalah catatan historis dari tanggal tersebut.
+
+### Rekap perbaikan
+
+1. **Dynamic sim node:** Network Topology sekarang dapat menambah, menghapus, dan mengurutkan
+   simulator pada jalur WiFi atau 4G. Konfigurasi disimpan di `logs/topology.json`; saat Start,
+   panel membuat `.active-compose.yml` dan membangun ulang image. Node tambahan berupa container
+   ns-3 yang disusun seri, dengan jaringan dan rute IPv4 untuk meneruskan trafik QUIC.
+2. **Manual node setting:** Setiap node, termasuk `sim` dan `sim-1`, mempunyai pilihan skenario
+   serta parameter sendiri di web. Parameter divalidasi sebelum konfigurasi disimpan.
+3. **Tampilan panel:** bagian Management dihapus. Activity Log dipindah ke dekat Network
+   Topology. Pilihan Scenario Type dan pengaturan tiap node menampilkan path folder skenario
+   di `sim/scenarios/` atau `sim-1/scenarios/`.
+4. **IPv4:** Docker Compose dan rute endpoint menggunakan IPv4. Kode endpoint memakai `AF_INET`
+   dan script setup hanya memasang rute IPv4, sehingga IPv6 belum dapat dinyatakan berfungsi
+   untuk trafik aplikasi. Rute statis lama pada skenario `simple-p2p` dan `wifi-outage` dibuang
+   agar tidak bertentangan dengan subnet node tambahan.
+5. **Dokumentasi dan pemeriksaan:** `WEB_PANEL_GUIDE.md` diperbarui dengan cara memakai editor
+   topologi serta perintah untuk memeriksa container dan rute saat simulasi berjalan.
+
+### Yang sudah diuji pada revisi ini
+
+- Empat tes di `web-panel/test_topology.py` lulus: folder source skenario tersedia pada kedua
+  simulator, susunan jaringan dan alamat untuk contoh dua node WiFi serta satu node 4G sesuai
+  rancangan, perintah skenario berbahaya ditolak, dan konfigurasi tersimpan dapat dimuat ulang.
+- `python3 -m py_compile` lulus untuk `app.py`, `topology.py`, dan `test_topology.py`.
+- `bash -n` lulus untuk `picoquic-app/setup.sh`, `sim/run.sh`, dan `sim-1/run.sh`.
+- Parser JavaScript memeriksa `app.js`, `topology-editor.js`, dan `html-topology.js` tanpa
+  kesalahan sintaks. `git diff --check` juga lulus.
+
+### Yang masih kurang diuji
+
+Lingkungan kerja saat revisi ini dibuat tidak memiliki Docker CLI/daemon, browser, atau toolchain
+ns-3. Karena itu hasil tes di atas baru membuktikan pembentukan konfigurasi dan sintaks; **belum
+membuktikan bahwa paket QUIC benar-benar melewati setiap node tambahan**. Pemeriksaan berikut
+perlu dijalankan di host yang memiliki Docker Engine dan Compose ≥ 2.36:
+
+1. Jalankan panel, tambah satu atau lebih node pada WiFi dan 4G, simpan, lalu tekan Start.
+   Pastikan image ns-3 berhasil dibangun dan `docker compose -f .active-compose.yml config`
+   serta `ps` berhasil.
+2. Periksa `ip -4 route` pada client/server, alamat `eth0`/`eth1` pada setiap simulator, serta
+   log dan file pcap setiap node. Pastikan trafik QUIC diterima server dan benar-benar terlihat
+   pada **semua** node yang ditambahkan, termasuk jalur 4G saat probe aktif.
+3. Uji tambah, ubah parameter, urutkan, hapus, simpan, Start, dan Stop lewat browser;
+   periksa juga tampilan Activity Log, path skenario, status, log, dan shell node tambahan.
+4. Uji beberapa jumlah dan urutan node serta skenario selain `simple-p2p`, lalu bandingkan
+   hasilnya dengan jalur dasar tanpa node tambahan. Uji IPv6 secara langsung jika kelak hendak
+   diaktifkan; revisi ini sengaja memakai IPv4 berdasarkan pemeriksaan kode, bukan hasil uji
+   koneksi IPv6 di Docker.
+
+Sampai pemeriksaan langsung tersebut lulus, perilaku trafik pada topologi dinamis dan
+kompatibilitas runtime dengan seluruh skenario tetap berstatus **belum terverifikasi**.

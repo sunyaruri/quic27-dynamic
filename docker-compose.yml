@@ -19,11 +19,9 @@ services:
     networks:
       leftnet0:
         ipv4_address: 193.167.0.2
-        ipv6_address: fd00:cafe:cafe:0::2
         interface_name: eth0
       rightnet0:
         ipv4_address: 193.167.100.2
-        ipv6_address: fd00:cafe:cafe:100::2
         interface_name: eth1
 
   sim-1:
@@ -44,11 +42,9 @@ services:
     networks:
       leftnet1:
         ipv4_address: 193.167.4.2
-        ipv6_address: fd00:cafe:cafe:4::2
         interface_name: eth0
       rightnet1:
         ipv4_address: 193.167.6.2
-        ipv6_address: fd00:cafe:cafe:6::2
         interface_name: eth1
 
   server:
@@ -74,19 +70,13 @@ services:
     networks:
       rightnet0:
         ipv4_address: 193.167.100.100
-        ipv6_address: fd00:cafe:cafe:100::100
       rightnet1:
         ipv4_address: 193.167.6.100
-        ipv6_address: fd00:cafe:cafe:6::100
     extra_hosts:
       - "client4a:193.167.0.100"
-      - "client6a:fd00:cafe:cafe:0::100"
       - "client46a:193.167.0.100"
-      - "client46a:fd00:cafe:cafe:0::100"
       - "client4b:193.167.4.100"
-      - "client6b:fd00:cafe:cafe:4::100"
       - "client46b:193.167.4.100"
-      - "client46b:fd00:cafe:cafe:4::100"
 
   client:
     build:
@@ -121,54 +111,40 @@ services:
     networks:
       leftnet0:
         ipv4_address: 193.167.0.100
-        ipv6_address: fd00:cafe:cafe:0::100
       leftnet1:
         ipv4_address: 193.167.4.100
-        ipv6_address: fd00:cafe:cafe:4::100
     extra_hosts:
       - "server4a:193.167.100.100"
-      - "server6a:fd00:cafe:cafe:100::100"
       - "server46a:193.167.100.100"
-      - "server46a:fd00:cafe:cafe:100::100"
       - "server4b:193.167.6.100"
-      - "server6b:fd00:cafe:cafe:6::100"
       - "server46b:193.167.6.100"
-      - "server46b:fd00:cafe:cafe:6::100"
 
 networks:
   leftnet0:
     driver: bridge
     driver_opts:
       com.docker.network.bridge.enable_ip_masquerade: "false"
-    enable_ipv6: true
     ipam:
       config:
         - subnet: 193.167.0.0/24
-        - subnet: fd00:cafe:cafe:0::/64
   rightnet0:
     driver: bridge
     driver_opts:
       com.docker.network.bridge.enable_ip_masquerade: "false"
-    enable_ipv6: true
     ipam:
       config:
         - subnet: 193.167.100.0/24
-        - subnet: fd00:cafe:cafe:100::/64
   leftnet1:
     driver: bridge
     driver_opts:
       com.docker.network.bridge.enable_ip_masquerade: "false"
-    enable_ipv6: true
     ipam:
       config:
         - subnet: 193.167.4.0/24
-        - subnet: fd00:cafe:cafe:4::/64
   rightnet1:
     driver: bridge
     driver_opts:
       com.docker.network.bridge.enable_ip_masquerade: "false"
-    enable_ipv6: true
     ipam:
       config:
         - subnet: 193.167.6.0/24
-        - subnet: fd00:cafe:cafe:6::/64

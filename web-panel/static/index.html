@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>QUIC Simulator Control Panel</title>
-    <link rel="stylesheet" href="/static/style.css?v=8">
+    <link rel="stylesheet" href="/static/style.css?v=9">
     <!-- xterm.js for terminal emulation -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css" />
     <script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.js"></script>
@@ -38,7 +38,13 @@
         <main class="main-content">
             <!-- Status Panel with Topology -->
             <section class="panel status-panel">
-                <h2>Container Status - Network Topology</h2>
+                <h2>Network Topology</h2>
+                <p class="section-note">Simulator tambahan dilalui trafik QUIC pada jalur WiFi atau 4G. Perubahan diterapkan saat simulasi dimulai ulang.</p>
+                <div class="topology-controls">
+                    <label for="node-lane">Jalur node baru</label>
+                    <select id="node-lane"><option value="wifi">WiFi</option><option value="cellular">4G</option></select>
+                    <button id="add-sim-node" type="button" class="btn btn-secondary">Tambah Sim Node</button>
+                </div>
                 <div class="topology-main-container">
                     <!-- Topology will be rendered by html-topology.js -->
                 </div>
@@ -51,87 +57,28 @@
                 </div>
             </section>
 
+            <!-- Recent activity stays visible beside the topology. -->
+            <section class="panel activity-panel" aria-labelledby="activity-title">
+                <h2 id="activity-title">Activity Log</h2>
+                <div class="activity-list" id="activity-list" role="log" aria-live="polite" aria-relevant="additions"></div>
+            </section>
+
             <!-- Configuration Panel -->
             <section class="panel config-panel">
                 <h2>Configuration</h2>
 
                 <!-- Scenario Selection -->
                 <div class="form-group">
-                    <label>Scenario Type</label>
-                    <select id="scenario-type">
-                        <option value="simple-p2p">Simple Point-to-Point</option>
-                        <option value="agriculture-handover">🏆 Agriculture Handover (WiFi→4G)</option>
-                        <option value="drop-rate">Drop Rate (Random Packet Loss)</option>
-                        <option value="corrupt-rate">Corrupt Rate (Packet Corruption)</option>
-                        <option value="droplist">Drop List (Specific Packets)</option>
-                        <option value="blackhole">Blackhole (Periodic Drop All)</option>
-                        <option value="tcp-cross-traffic">TCP Cross Traffic</option>
-                        <option value="udp-cross-traffic">UDP Cross Traffic</option>
-                        <option value="rebind">Port/IP Rebinding</option>
-                    </select>
+                    <label for="scenario-type">Scenario Type untuk node baru</label>
+                    <select id="scenario-type"></select>
+                    <p id="scenario-source-path" class="source-path" aria-live="polite"></p>
                 </div>
 
-                <!-- ISP0 Parameters -->
-                <div class="isp-config">
-                    <h3>ISP0 (sim) Configuration</h3>
-                    <div id="isp0-params" class="scenario-params">
-                        <!-- Dynamic fields for ISP0 -->
-                    </div>
-                    <button id="restart-sim0-btn" class="btn btn-small btn-secondary">Restart ISP0 Simulator</button>
-                </div>
-
-                <!-- ISP1 Parameters -->
-                <div class="isp-config">
-                    <h3>ISP1 (sim-1) Configuration</h3>
-                    <div id="isp1-params" class="scenario-params">
-                        <!-- Dynamic fields for ISP1 -->
-                    </div>
-                    <button id="restart-sim1-btn" class="btn btn-small btn-secondary">Restart ISP1 Simulator</button>
-                </div>
-
-                <!-- ISP2 Parameters -->
-                <div class="isp-config">
-                    <h3>ISP2 (sim2) Configuration</h3>
-                    <div id="isp2-params" class="scenario-params">
-                        <!-- Dynamic fields for ISP2 -->
-                    </div>
-                    <button id="restart-sim2-btn" class="btn btn-small btn-secondary">Restart ISP2 Simulator</button>
-                </div>
-
-                <!-- Generated Commands Preview -->
-                <div class="form-group">
-                    <label>Generated Commands</label>
-                    <div id="command-preview" class="command-preview">
-                        <div><strong>ISP0:</strong> <span id="preview-scenario0">simple-p2p --delay=1ms --bandwidth=10Mbps --queue=2</span></div>
-                        <div><strong>ISP1:</strong> <span id="preview-scenario1">simple-p2p --delay=1ms --bandwidth=50Mbps --queue=2</span></div>
-                        <div><strong>ISP2:</strong> <span id="preview-scenario2">simple-p2p --delay=1ms --bandwidth=10Mbps --queue=2</span></div>
-                    </div>
-                </div>
-
-                <!-- Optional Parameters -->
-                <div class="form-row">
-                    <div class="form-group">
-                        <label for="client-params">Client Parameters</label>
-                        <input type="text" id="client-params" placeholder="Optional client parameters">
-                    </div>
-                    <div class="form-group">
-                        <label for="server-params">Server Parameters</label>
-                        <input type="text" id="server-params" placeholder="Optional server parameters">
-                    </div>
-                </div>
-
-                <div class="form-row">
-                    <div class="form-group">
-                        <label for="client-image">Client Image</label>
-                        <input type="text" id="client-image" value="my-quic-client">
-                    </div>
-                    <div class="form-group">
-                        <label for="server-image">Server Image</label>
-                        <input type="text" id="server-image" value="my-quic-server">
-                    </div>
-                </div>
+                <h3>Manual node settings</h3>
+                <div id="node-settings" class="node-settings" aria-live="polite"></div>
 
                 <div class="panel-actions">
+                    <button id="save-topology-btn" type="button" class="btn btn-secondary">Simpan konfigurasi</button>
                     <button id="start-btn" class="btn btn-primary">Start Simulation</button>
                 </div>
             </section>
@@ -167,50 +114,6 @@
                 </div>
             </section>
 
-            <!-- Management Panel -->
-            <section class="panel management-panel">
-                <h2>Management</h2>
-
-                <!-- Build Section -->
-                <div class="management-section">
-                    <h3>Build Go Binaries Locally</h3>
-                    <p class="section-desc">Build Go binaries locally (faster, requires Go installed)</p>
-                    <div class="panel-actions">
-                        <button id="build-go-all-btn" class="btn btn-secondary">Build All Binaries</button>
-                        <button id="build-go-client-btn" class="btn btn-secondary">Build Client Binaries</button>
-                        <button id="build-go-client0-btn" class="btn btn-secondary">Build Client0 Binary</button>
-                        <button id="build-go-server-btn" class="btn btn-secondary">Build Server Binary</button>
-                    </div>
-                </div>
-
-                <!-- Build Docker Images Section -->
-                <div class="management-section">
-                    <h3>Build Docker Images</h3>
-                    <p class="section-desc">Build Docker images (uses pre-built binaries if available)</p>
-                    <div class="panel-actions">
-                        <button id="build-all-btn" class="btn btn-secondary">Build All</button>
-                        <button id="build-sim-btn" class="btn btn-secondary">Build Simulators</button>
-                        <button id="build-client-btn" class="btn btn-secondary">Build Clients</button>
-                        <button id="build-client0-btn" class="btn btn-secondary">Build Client0</button>
-                        <button id="build-server-btn" class="btn btn-secondary">Build Server</button>
-                    </div>
-                </div>
-
-                <!-- Cleanup Section -->
-                <div class="management-section">
-                    <h3>Cleanup</h3>
-                    <p class="section-desc">Clean up Docker resources</p>
-                    <div class="panel-actions">
-                        <button id="cleanup-view-btn" class="btn btn-secondary">View Resources</button>
-                        <button id="cleanup-stop-btn" class="btn btn-warning">Stop</button>
-                        <button id="cleanup-down-btn" class="btn btn-warning">Remove</button>
-                        <button id="cleanup-prune-btn" class="btn btn-warning">Remove+Prune</button>
-                        <button id="cleanup-full-btn" class="btn btn-danger">Full Cleanup</button>
-                    </div>
-                    <div id="resources-output" class="resources-output hidden"></div>
-                </div>
-            </section>
-
             <!-- Logs Panel -->
             <section class="panel logs-panel">
                 <h2>Logs</h2>
@@ -219,8 +122,6 @@
                     <button class="log-tab" data-container="server">Server</button>
                     <button class="log-tab" data-container="sim">Sim (ISP0)</button>
                     <button class="log-tab" data-container="sim-1">Sim-1 (ISP1)</button>
-                    <button class="log-tab" data-container="sim2">Sim2</button>
-                    <button class="log-tab" data-container="client0">Client0</button>
                 </div>
                 <div class="log-controls">
                     <button id="log-clear-btn" class="btn btn-small btn-secondary">Clear</button>
@@ -242,7 +143,6 @@
                     <button class="file-log-tab active" data-log-type="client">Client Log</button>
                     <button class="file-log-tab" data-log-type="client-server">Client Server Log</button>
                     <button class="file-log-tab" data-log-type="server">Server Log</button>
-                    <button class="file-log-tab" data-log-type="client0">Client0 Log</button>
                 </div>
                 <div class="log-controls">
                     <button id="file-log-clear-btn" class="btn btn-small btn-secondary">Clear</button>
@@ -267,8 +167,6 @@
                         <option value="server">Server</option>
                         <option value="sim">Sim (ISP0)</option>
                         <option value="sim-1">Sim-1 (ISP1)</option>
-                        <option value="sim2">Sim2</option>
-                        <option value="client0">Client0</option>
                     </select>
                     <button id="terminal-connect-btn" class="btn btn-small btn-primary">Connect</button>
                     <button id="terminal-disconnect-btn" class="btn btn-small btn-secondary" disabled>Disconnect</button>
@@ -276,20 +174,14 @@
                 <div id="terminal" class="terminal"></div>
             </section>
 
-            <!-- Activity Panel -->
-            <section class="panel activity-panel">
-                <h2>Activity Log</h2>
-                <div class="activity-list" id="activity-list">
-                    <!-- Activity items will be inserted here -->
-                </div>
-            </section>
         </main>
 
         <!-- Notification Toast -->
         <div id="toast" class="toast hidden"></div>
     </div>
 
-    <script src="/static/html-topology.js?v=8"></script>
-    <script src="/static/app.js?v=31"></script>
+    <script src="/static/html-topology.js?v=9"></script>
+    <script src="/static/app.js?v=32"></script>
+    <script src="/static/topology-editor.js?v=1"></script>
 </body>
 </html>

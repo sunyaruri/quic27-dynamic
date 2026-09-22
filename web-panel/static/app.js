@@ -13,7 +13,6 @@
     autoScroll: true,
     logStreamEnabled: true, // Controls log polling - enabled by default
     statusInterval: null,
-    scenarioPresets: null,
     logPollInterval: null,
     logSocket: null,
     terminal: null, // xterm.js terminal instance
@@ -116,8 +115,7 @@
       addActivity("Logged in successfully", "success");
       initTopology(); // Initialize topology diagram
       initTerminal(); // Initialize terminal
-      renderScenarioParams("simple-p2p"); // Initialize scenario params
-      await loadScenarios();
+      await window.topologyEditor?.load();
       await refreshStatus();
       startStatusPolling();
       loadLogs(state.currentContainer);
@@ -180,6 +178,37 @@
 
     // Update topology with container status
     updateTopology(containers);
+    syncContainerControls(containers);
+  }
+
+  function syncContainerControls(containers) {
+    const names = new Set(containers.map(item => item.name));
+    const logTabs = document.getElementById("log-tabs");
+    logTabs.querySelectorAll(".log-tab").forEach(tab => {
+      if (!names.has(tab.dataset.container)) tab.remove();
+    });
+    containers.forEach(container => {
+      if (!logTabs.querySelector(`[data-container="${container.name}"]`)) {
+        const tab = document.createElement("button");
+        tab.className = "log-tab";
+        tab.dataset.container = container.name;
+        tab.textContent = container.name;
+        logTabs.appendChild(tab);
+      }
+    });
+    const terminal = elements.terminalContainer;
+    [...terminal.options].forEach(option => {
+      if (!names.has(option.value)) option.remove();
+    });
+    containers.forEach(container => {
+      if (![...terminal.options].some(option => option.value === container.name)) {
+        const option = document.createElement("option");
+        option.value = container.name;
+        option.textContent = container.name;
+        terminal.appendChild(option);
+      }
+    });
+    if (!names.has(state.currentContainer)) state.currentContainer = "client";
   }
 
   // Topology functions
@@ -234,19 +263,6 @@
     if (state.statusInterval) {
       clearInterval(state.statusInterval);
       state.statusInterval = null;
-    }
-  }
-
-  // Scenario Management
-  async function loadScenarios() {
-    const result = await apiRequest("/api/scenarios");
-    if (result.success) {
-      state.scenarioPresets = {};
-      result.data.scenarios.forEach((scenario) => {
-        state.scenarioPresets[
-          scenario.key || scenario.name.toLowerCase().replace(/[^a-z]/g, "-")
-        ] = scenario;
-      });
     }
   }
 
@@ -305,7 +321,7 @@
           type: "number",
         },
         {
-          name: "speed",
+          name: "max-speed",
           label: "Tractor Speed (m/s)",
           default: "5",
           type: "number",
@@ -529,223 +545,33 @@
         },
       ],
     },
-  };
-
-  // Default ISP settings
-  const ispDefaults = {
-    isp0: { delay: "1ms", bandwidth: "10Mbps", queue: "2" },
-    isp1: { delay: "1ms", bandwidth: "50Mbps", queue: "2" },
-    isp2: { delay: "1ms", bandwidth: "10Mbps", queue: "2" },
-  };
-
-  // Agriculture scenario ISP defaults (WiFi + 4G)
-  const agricultureDefaults = {
-    isp0: {
-      delay: "2ms",
-      bandwidth: "50Mbps",
-      queue: "100",
-      "cellular-delay": "50ms",
-      "cellular-bw": "10Mbps",
-      "signal-based": true,
-      "rssi-threshold": -85,
-      cutoff: 100,
-      speed: 5,
-      "path-loss": 3.5,
-      "sim-time": 300,
-    },
-    isp1: {
-      delay: "2ms",
-      bandwidth: "50Mbps",
-      queue: "100",
-      "cellular-delay": "50ms",
-      "cellular-bw": "10Mbps",
-      "signal-based": true,
-      "rssi-threshold": -85,
-      cutoff: 100,
-      speed: 5,
-      "path-loss": 3.5,
-      "sim-time": 300,
-    },
-    isp2: {
-      delay: "2ms",
-      bandwidth: "50Mbps",
-      queue: "100",
-      "cellular-delay": "50ms",
-      "cellular-bw": "10Mbps",
-      "signal-based": true,
-      "rssi-threshold": -85,
-      cutoff: 100,
-      speed: 5,
-      "path-loss": 3.5,
-      "sim-time": 300,
+    "wifi-outage": {
+      params: [
+        { name: "delay", label: "Delay", default: "1ms", type: "text" },
+        { name: "bandwidth", label: "Bandwidth", default: "10Mbps", type: "text" },
+        { name: "queue", label: "Queue Size", default: "2", type: "number" },
+        { name: "rel-outages", label: "Outage windows", default: "", type: "text", placeholder: "10:20,30:40" },
+        { name: "degrade", label: "Degradation", default: "", type: "text", placeholder: "10:20:0.5" },
+        { name: "rand-degrade", label: "Random degradation", default: "0", type: "number", min: 0, max: 1 },
+        { name: "busy", label: "Busy window", default: "", type: "text", placeholder: "10:20:1Mbps" },
+      ],
     },
   };
-
-  function buildScenarioCommand(scenarioType, params) {
-    const config = scenarioConfigs[scenarioType];
-    if (!config) return "";
-
-    let cmd = scenarioType;
-
-    config.params.forEach((param) => {
-      let value = params[param.name];
-
-      // Use param default if no value
-      if (!value && param.default !== undefined && param.default !== "") {
-        value = param.default;
-      }
-
-      // Skip empty optional parameters
-      if (!value || value === "") return;
-      if (param.type === "checkbox" && !value) return;
-
-      if (param.type === "checkbox") {
-        cmd += ` --${param.name}`;
-      } else {
-        cmd += ` --${param.name}=${value}`;
-      }
-    });
-
-    return cmd;
-  }
-
-  function renderScenarioParams(scenarioType) {
-    const config = scenarioConfigs[scenarioType];
-    if (!config) return;
-
-    // Render for all ISPs
-    ["isp0", "isp1", "isp2"].forEach((isp) => {
-      const container = document.getElementById(`${isp}-params`);
-      if (!container) return;
-
-      container.innerHTML = "";
-
-      config.params.forEach((param) => {
-        const div = document.createElement("div");
-        div.className = "form-group";
-        if (
-          param.name === "drops_to_client" ||
-          param.name === "drops_to_server" ||
-          param.name === "rebind-freq" ||
-          param.name === "first-rebind"
-        ) {
-          div.classList.add("full-width");
-        }
-
-        const label = document.createElement("label");
-        label.textContent = param.label;
-        div.appendChild(label);
-
-        let input;
-        if (param.type === "select") {
-          input = document.createElement("select");
-          input.dataset.isp = isp;
-          param.options.forEach((opt) => {
-            const option = document.createElement("option");
-            option.value = opt;
-            option.textContent = opt;
-            if (opt === param.default) option.selected = true;
-            input.appendChild(option);
-          });
-        } else if (param.type === "checkbox") {
-          input = document.createElement("input");
-          input.type = "checkbox";
-          input.dataset.isp = isp;
-          if (param.default) input.checked = true;
-        } else if (param.type === "number") {
-          input = document.createElement("input");
-          input.type = "number";
-          input.dataset.isp = isp;
-          input.value = param.default;
-          if (param.min !== undefined) input.min = param.min;
-          if (param.max !== undefined) input.max = param.max;
-        } else {
-          input = document.createElement("input");
-          input.type = "text";
-          input.dataset.isp = isp;
-
-          // Use scenario-specific defaults
-          const currentDefaults =
-            scenarioType === "agriculture-handover"
-              ? agricultureDefaults[isp]
-              : ispDefaults[isp];
-
-          // Use ISP-specific defaults for base params
-          if (["delay", "bandwidth", "queue"].includes(param.name)) {
-            input.value = currentDefaults[param.name] || param.default;
-          } else if (
-            scenarioType === "agriculture-handover" &&
-            currentDefaults[param.name] !== undefined
-          ) {
-            input.value = currentDefaults[param.name];
-          } else {
-            input.value = param.default;
-          }
-          if (param.placeholder) input.placeholder = param.placeholder;
-        }
-
-        input.dataset.param = param.name;
-        input.addEventListener("input", updateCommandPreview);
-        input.addEventListener("change", updateCommandPreview);
-        div.appendChild(input);
-        container.appendChild(div);
-      });
-    });
-
-    updateCommandPreview();
-  }
-
-  function getScenarioParams(isp) {
-    const params = {};
-    document.querySelectorAll(`[data-isp="${isp}"]`).forEach((input) => {
-      const paramName = input.dataset.param;
-      if (input.type === "checkbox") {
-        params[paramName] = input.checked;
-      } else {
-        params[paramName] = input.value;
-      }
-    });
-    return params;
-  }
-
-  function updateCommandPreview() {
-    const scenarioType = document.getElementById("scenario-type").value;
-    const params0 = getScenarioParams("isp0");
-    const params1 = getScenarioParams("isp1");
-    const params2 = getScenarioParams("isp2");
-
-    const preview0 = document.getElementById("preview-scenario0");
-    const preview1 = document.getElementById("preview-scenario1");
-    const preview2 = document.getElementById("preview-scenario2");
-
-    preview0.textContent = buildScenarioCommand(scenarioType, params0);
-    preview1.textContent = buildScenarioCommand(scenarioType, params1);
-    preview2.textContent = buildScenarioCommand(scenarioType, params2);
-  }
+  window.quicScenarioConfigs = scenarioConfigs;
 
   // Simulation Control
   async function startSimulation() {
     elements.startBtn.disabled = true;
     elements.startBtn.textContent = "Starting...";
-
-    const scenarioType = document.getElementById("scenario-type").value;
-    const params0 = getScenarioParams("isp0");
-    const params1 = getScenarioParams("isp1");
-    const params2 = getScenarioParams("isp2");
-
-    const config = {
-      scenario0: buildScenarioCommand(scenarioType, params0),
-      scenario1: buildScenarioCommand(scenarioType, params1),
-      scenario2: buildScenarioCommand(scenarioType, params2),
-      client_params: elements.clientParams.value,
-      server_params: elements.serverParams.value,
-      client: elements.clientImage.value,
-      server: elements.serverImage.value,
-    };
+    if (!await window.topologyEditor?.save()) {
+      elements.startBtn.disabled = false;
+      elements.startBtn.textContent = "Start Simulation";
+      return;
+    }
 
     const result = await apiRequest("/api/start", {
       method: "POST",
-      body: JSON.stringify(config),
+      body: "{}",
     });
 
     if (result.success) {
@@ -1013,144 +839,6 @@
     state.lastFileLogContent = "";
   }
 
-  // Build Functions
-  async function buildImages(target) {
-    const result = await apiRequest("/api/build", {
-      method: "POST",
-      body: JSON.stringify({ target }),
-    });
-
-    if (result.success) {
-      addActivity(`Build completed: ${result.data.message}`, "success");
-      showNotification(result.data.message, "success");
-      if (result.data.steps) {
-        result.data.steps.forEach((step) => addActivity(step, "info"));
-      }
-      if (result.data.errors) {
-        result.data.errors.forEach((err) => addActivity(err, "warning"));
-      }
-    } else {
-      addActivity(
-        `Build failed: ${result.data?.error || "Unknown error"}`,
-        "error",
-      );
-      showNotification("Build failed", "error");
-    }
-  }
-
-  async function buildGoBinaries(target) {
-    const result = await apiRequest("/api/build-go", {
-      method: "POST",
-      body: JSON.stringify({ target }),
-    });
-
-    if (result.success) {
-      addActivity(`Go build completed: ${result.data.message}`, "success");
-      showNotification(result.data.message, "success");
-      if (result.data.steps) {
-        result.data.steps.forEach((step) => addActivity(step, "info"));
-      }
-      if (result.data.errors) {
-        result.data.errors.forEach((err) => addActivity(err, "warning"));
-      }
-    } else {
-      addActivity(
-        `Go build failed: ${result.data?.error || "Unknown error"}`,
-        "error",
-      );
-      showNotification("Go build failed", "error");
-    }
-  }
-
-  // Restart Simulator Functions
-  async function restartSimulator(simulator, scenario) {
-    if (!confirm(`Restart ${simulator} with scenario: ${scenario}?`)) {
-      return;
-    }
-
-    const result = await apiRequest("/api/restart-sim", {
-      method: "POST",
-      body: JSON.stringify({ simulator, scenario }),
-    });
-
-    if (result.success) {
-      addActivity(`${result.data.message}`, "success");
-      showNotification(result.data.message, "success");
-      if (result.data.steps) {
-        result.data.steps.forEach((step) => addActivity(step, "info"));
-      }
-      if (result.data.errors) {
-        result.data.errors.forEach((err) => addActivity(err, "warning"));
-      }
-      // Refresh status after restart
-      setTimeout(() => refreshStatus(), 2000);
-    } else {
-      addActivity(
-        `Restart failed: ${result.data?.error || "Unknown error"}`,
-        "error",
-      );
-      showNotification("Restart failed", "error");
-    }
-  }
-
-  // Cleanup Functions
-  async function cleanupResources(mode) {
-    const confirmMessages = {
-      stop: "Stop all containers?",
-      down: "Remove all containers and volumes?",
-      prune: "Remove containers, volumes, and prune networks?",
-      full: "Perform full cleanup (including images)?",
-    };
-
-    if (!confirm(confirmMessages[mode] || "Proceed with cleanup?")) {
-      return;
-    }
-
-    const result = await apiRequest("/api/cleanup", {
-      method: "POST",
-      body: JSON.stringify({ mode }),
-    });
-
-    if (result.success) {
-      addActivity(`Cleanup: ${result.data.message}`, "success");
-      showNotification(result.data.message, "success");
-    } else {
-      addActivity(
-        `Cleanup failed: ${result.data?.error || "Unknown error"}`,
-        "error",
-      );
-      showNotification("Cleanup failed", "error");
-    }
-  }
-
-  // View Resources Function
-  async function viewResources() {
-    const result = await apiRequest("/api/cleanup", {
-      method: "POST",
-      body: JSON.stringify({ mode: "view" }),
-    });
-
-    if (result.success) {
-      const output = document.getElementById("resources-output");
-      if (output) {
-        output.classList.remove("hidden");
-        output.innerHTML = `
-                    <strong>=== Docker Containers ===</strong>
-${result.data.containers || "No containers"}
-
-                    <strong>=== Docker Images ===</strong>
-${result.data.images || "No images"}
-
-                    <strong>=== Docker Networks ===</strong>
-${result.data.networks || "No networks"}
-                `;
-      }
-      addActivity("Resources refreshed", "success");
-    } else {
-      addActivity("Failed to get resources", "error");
-    }
-  }
-
   // Initialize Elements and Event Listeners
   function initElements() {
     elements = {
@@ -1165,13 +853,6 @@ ${result.data.networks || "No networks"}
       refreshBtn: document.getElementById("refresh-btn"),
       startBtn: document.getElementById("start-btn"),
       stopBtn: document.getElementById("stop-btn"),
-      scenarioPreset: document.getElementById("scenario-preset"),
-      scenario0: document.getElementById("scenario0"),
-      scenario1: document.getElementById("scenario1"),
-      clientParams: document.getElementById("client-params"),
-      serverParams: document.getElementById("server-params"),
-      clientImage: document.getElementById("client-image"),
-      serverImage: document.getElementById("server-image"),
       logTabs: document.querySelectorAll(".log-tab"),
       logContainer: document.getElementById("log-container"),
       logContent: document.getElementById("log-content"),
@@ -1226,42 +907,20 @@ ${result.data.networks || "No networks"}
       elements.stopBtn.addEventListener("click", stopSimulation);
     }
 
-    // Scenario type change
-    const scenarioTypeSelect = document.getElementById("scenario-type");
-    if (scenarioTypeSelect) {
-      scenarioTypeSelect.addEventListener("change", (e) => {
-        const scenarioType = e.target.value;
-        renderScenarioParams(scenarioType);
-
-        // Show/hide LSTM panel for agriculture scenario
-        const lstmPanel = document.getElementById("lstm-panel");
-        if (lstmPanel) {
-          if (scenarioType === "agriculture-handover") {
-            lstmPanel.classList.remove("hidden");
-            addActivity(
-              "Agriculture scenario selected - LSTM training mode enabled",
-              "info",
-            );
-          } else {
-            lstmPanel.classList.add("hidden");
-          }
-        }
-      });
-    }
-
     // Log tabs
-    elements.logTabs.forEach((tab) => {
-      tab.addEventListener("click", () => {
+    document.getElementById("log-tabs").addEventListener("click", (event) => {
+      const tab = event.target.closest(".log-tab");
+      if (tab) {
         const container = tab.dataset.container;
         state.currentContainer = container;
-        elements.logTabs.forEach((t) => t.classList.remove("active"));
+        document.querySelectorAll(".log-tab").forEach((t) => t.classList.remove("active"));
         tab.classList.add("active");
         clearLogs();
         loadLogs(container);
         if (state.logStreamEnabled) {
           startLogPolling();
         }
-      });
+      }
     });
 
     // Log clear button
@@ -1289,91 +948,6 @@ ${result.data.networks || "No networks"}
         }
       });
     }
-
-    // Build buttons - Go binaries
-    const buildGoAllBtn = document.getElementById("build-go-all-btn");
-    const buildGoClientBtn = document.getElementById("build-go-client-btn");
-    const buildGoClient0Btn = document.getElementById("build-go-client0-btn");
-    const buildGoServerBtn = document.getElementById("build-go-server-btn");
-
-    if (buildGoAllBtn)
-      buildGoAllBtn.addEventListener("click", () => buildGoBinaries("all"));
-    if (buildGoClientBtn)
-      buildGoClientBtn.addEventListener("click", () =>
-        buildGoBinaries("client"),
-      );
-    if (buildGoClient0Btn)
-      buildGoClient0Btn.addEventListener("click", () =>
-        buildGoBinaries("client0"),
-      );
-    if (buildGoServerBtn)
-      buildGoServerBtn.addEventListener("click", () =>
-        buildGoBinaries("server"),
-      );
-
-    // Build buttons - Docker images
-    const buildAllBtn = document.getElementById("build-all-btn");
-    const buildSimBtn = document.getElementById("build-sim-btn");
-    const buildClientBtn = document.getElementById("build-client-btn");
-    const buildClient0Btn = document.getElementById("build-client0-btn");
-    const buildServerBtn = document.getElementById("build-server-btn");
-
-    if (buildAllBtn)
-      buildAllBtn.addEventListener("click", () => buildImages("all"));
-    if (buildSimBtn)
-      buildSimBtn.addEventListener("click", () => buildImages("sim"));
-    if (buildClientBtn)
-      buildClientBtn.addEventListener("click", () => buildImages("client"));
-    if (buildClient0Btn)
-      buildClient0Btn.addEventListener("click", () => buildImages("client0"));
-    if (buildServerBtn)
-      buildServerBtn.addEventListener("click", () => buildImages("server"));
-
-    // Restart simulator buttons
-    const restartSim0Btn = document.getElementById("restart-sim0-btn");
-    const restartSim1Btn = document.getElementById("restart-sim1-btn");
-    const restartSim2Btn = document.getElementById("restart-sim2-btn");
-
-    if (restartSim0Btn) {
-      restartSim0Btn.addEventListener("click", () => {
-        const scenario =
-          document.getElementById("preview-scenario0").textContent;
-        restartSimulator("sim", scenario);
-      });
-    }
-    if (restartSim1Btn) {
-      restartSim1Btn.addEventListener("click", () => {
-        const scenario =
-          document.getElementById("preview-scenario1").textContent;
-        restartSimulator("sim-1", scenario);
-      });
-    }
-    if (restartSim2Btn) {
-      restartSim2Btn.addEventListener("click", () => {
-        const scenario =
-          document.getElementById("preview-scenario2").textContent;
-        restartSimulator("sim2", scenario);
-      });
-    }
-
-    // Cleanup buttons
-    const cleanupStopBtn = document.getElementById("cleanup-stop-btn");
-    const cleanupDownBtn = document.getElementById("cleanup-down-btn");
-    const cleanupPruneBtn = document.getElementById("cleanup-prune-btn");
-    const cleanupFullBtn = document.getElementById("cleanup-full-btn");
-    const cleanupViewBtn = document.getElementById("cleanup-view-btn");
-
-    if (cleanupStopBtn)
-      cleanupStopBtn.addEventListener("click", () => cleanupResources("stop"));
-    if (cleanupDownBtn)
-      cleanupDownBtn.addEventListener("click", () => cleanupResources("down"));
-    if (cleanupPruneBtn)
-      cleanupPruneBtn.addEventListener("click", () =>
-        cleanupResources("prune"),
-      );
-    if (cleanupFullBtn)
-      cleanupFullBtn.addEventListener("click", () => cleanupResources("full"));
-    if (cleanupViewBtn) cleanupViewBtn.addEventListener("click", viewResources);
 
     // Terminal buttons
     if (elements.terminalConnectBtn) {
@@ -1542,9 +1116,6 @@ ${result.data.networks || "No networks"}
     initElements();
     initEventListeners();
 
-    // Initialize scenario params
-    renderScenarioParams("simple-p2p");
-
     // Check for existing session
     const savedToken = sessionStorage.getItem("token");
     if (savedToken) {
@@ -1554,7 +1125,7 @@ ${result.data.networks || "No networks"}
         elements.dashboardScreen.classList.remove("hidden");
       initTopology(); // Initialize topology diagram
       initTerminal(); // Initialize terminal
-      loadScenarios();
+      window.topologyEditor?.load();
       refreshStatus();
       startStatusPolling();
       loadLogs(state.currentContainer);

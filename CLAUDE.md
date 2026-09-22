@@ -30,9 +30,10 @@ client (agri_sensor, picoquic)                          server (agri_gateway, pi
 193.167.4.100 ── leftnet1 ── sim-1 (4G,  ns-3) ── rightnet1 ── 193.167.6.100
 ```
 
-- 4 network Docker, `enable_ip_masquerade: false` (tanpa NAT), dual-stack IPv4/IPv6.
-- Client pakai source-based routing: table 100 (WiFi, src 193.167.0.100), table 101 (4G, src
-  193.167.4.100), dipilih `ip rule`.
+- 4 network Docker dasar, ditambah satu network untuk setiap sim node ekstra. NAT dimatikan;
+  jalur QUIC memakai IPv4 karena endpoint dan routing-nya masih IPv4 saja.
+- Client pakai source-based routing: table 100 (WiFi) dan table 101 (4G). Source IP serta
+  gateway diperbarui otomatis saat sim node ditambah melalui web panel.
 - `sim` dan `sim-1` identik kecuali 2 file helper (IP/subnet p2p `193.167.50` vs `193.167.5`,
   port `57832` vs `57833`).
 
@@ -130,10 +131,10 @@ dosen tidak ada, jadi `picoquic-lstm/train.py` melatih pengganti: LSTM hidden 32
   membekukan seluruh panel. Endpoint yang berat di Docker/file ditulis sebagai `def` (FastAPI
   threadpool). Log live di-push via `/api/ws/logs/*` (thread pembaca + `asyncio.Queue`); polling
   2 s di frontend hanya cadangan. Ukur ulang dengan `web-panel/bench_latency.py`.
-- Belum sinkron dengan compose: default masih `my-quic-client/server`, `/api/start` masih
-  `compose up` semua service, env `STEER_MODE/ENABLE_4G/SEED` tidak diteruskan, `/api/lstm/*`
-  baca path/kolom yang salah. Tombol/endpoint untuk build Go, `client0`, `sim2`, dan
-  `analysis/` merujuk file yang sudah dihapus, jadi pasti gagal.
+- Panel menyimpan topology di `logs/topology.json` dan membuat `.active-compose.yml` sebelum
+  simulasi dimulai. Sim node tambahan disusun seri sebelum `sim` atau `sim-1`; Compose, rute
+  endpoint, dan rute ns-3 mengikuti urutan itu. Uji Docker langsung tetap diperlukan setelah
+  perubahan topology karena lingkungan pengembangan tanpa Docker tidak bisa menjalankan trafik.
 - Keamanan: password default `quic123` (`.env.example`), `/api/debug` tanpa auth dan
   mengembalikan header Authorization, CORS `*` + credentials.
 - Dikerjakan anggota tim web (lihat alur di bawah) — cek ulang kode sebelum mengasumsikan fitur.

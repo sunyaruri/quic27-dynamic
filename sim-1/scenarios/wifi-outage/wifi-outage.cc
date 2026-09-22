@@ -213,55 +213,6 @@ int main(int argc, char *argv[]) {
   devices.Get(0)->SetAttribute("ReceiveErrorModel", PointerValue(emL));
   devices.Get(1)->SetAttribute("ReceiveErrorModel", PointerValue(emR));
 
-  // Get the nodes and their IPv4 objects
-  Ptr<Node> leftNode = sim.GetLeftNode();
-  Ptr<Node> rightNode = sim.GetRightNode();
-  Ptr<Ipv4> leftIpv4 = leftNode->GetObject<Ipv4>();
-  Ptr<Ipv4> rightIpv4 = rightNode->GetObject<Ipv4>();
-
-  uint32_t leftP2pIf = 2;
-  uint32_t rightP2pIf = 2;
-
-  Ptr<Ipv4ListRouting> leftListRouting = DynamicCast<Ipv4ListRouting>(leftIpv4->GetRoutingProtocol());
-  Ptr<Ipv4ListRouting> rightListRouting = DynamicCast<Ipv4ListRouting>(rightIpv4->GetRoutingProtocol());
-
-  if (leftListRouting && rightListRouting) {
-    int16_t priority;
-    Ptr<Ipv4StaticRouting> leftStaticRouting = DynamicCast<Ipv4StaticRouting>(
-      leftListRouting->GetRoutingProtocol(0, priority));
-    Ptr<Ipv4StaticRouting> rightStaticRouting = DynamicCast<Ipv4StaticRouting>(
-      rightListRouting->GetRoutingProtocol(0, priority));
-
-    if (leftStaticRouting && rightStaticRouting) {
-      Ipv4Address leftIp = leftIpv4->GetAddress(1, 0).GetLocal();
-      Ipv4Address leftP2pIp = leftIpv4->GetAddress(leftP2pIf, 0).GetLocal();
-      Ipv4Address rightP2pIp = rightIpv4->GetAddress(rightP2pIf, 0).GetLocal();
-
-      std::cout << "Left node IP: " << leftIp << std::endl;
-      std::cout << "Left p2p IP: " << leftP2pIp << std::endl;
-      std::cout << "Right p2p IP: " << rightP2pIp << std::endl;
-
-      Ipv4Address simWifiIp("193.167.0.2");
-
-      if (leftIp.Get() == simWifiIp.Get()) {
-        leftStaticRouting->AddNetworkRouteTo(
-          Ipv4Address("193.167.100.0"), Ipv4Mask("255.255.255.0"),
-          rightP2pIp, leftP2pIf);
-        rightStaticRouting->AddNetworkRouteTo(
-          Ipv4Address("193.167.0.0"), Ipv4Mask("255.255.255.0"),
-          leftP2pIp, rightP2pIf);
-        std::cout << "[wifi-outage] Added static routes for WiFi path" << std::endl;
-      } else {
-        leftStaticRouting->AddNetworkRouteTo(
-          Ipv4Address("193.167.6.0"), Ipv4Mask("255.255.255.0"),
-          rightP2pIp, leftP2pIf);
-        rightStaticRouting->AddNetworkRouteTo(
-          Ipv4Address("193.167.4.0"), Ipv4Mask("255.255.255.0"),
-          leftP2pIp, rightP2pIf);
-        std::cout << "[wifi-outage] Added static routes for 4G path" << std::endl;
-      }
-    }
-  }
-
+  // Shared simulator helper configures IPv4 routes for this node and its neighbors.
   sim.Run(Seconds(36000));
 }
