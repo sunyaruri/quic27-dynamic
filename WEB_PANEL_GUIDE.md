@@ -24,11 +24,13 @@ The topology shows one client fanning out to two QUIC lanes, WiFi (`sim`) and 4G
 
 The **Geser** buttons change the order in which packets encounter extra nodes. **Simpan** stores the design in `logs/topology.json`; a *Belum disimpan* badge marks unsaved edits. **Start Simulation** saves the design, generates `.active-compose.yml`, and recreates the containers. Extra nodes are real ns-3 simulator containers connected in series; client and server routes point through the resulting chain. The existing base simulators cannot be removed. Up to six additional nodes can be placed on each lane.
 
-The **Dipakai client** switch on the 4G lane sets `ENABLE_4G` for the client and is saved in `logs/topology.json` (`enable_4g`, on by default). Turn it off for WiFi-only QUIC traffic; the 4G containers still run, the client just never probes or sends over the 4G path. The setting no longer depends on whether the 4G lane has extra nodes.
+The **ON/OFF** switch on the 4G lane sets `ENABLE_4G` for the client and is saved in `logs/topology.json` (`enable_4g`, on by default). Turn it off for WiFi-only QUIC traffic; the 4G containers still run, the client just never probes or sends over the 4G path. The setting no longer depends on whether the 4G lane has extra nodes.
 
 The web panel uses **IPv4** for Docker networks and the QUIC endpoints. The endpoint program currently creates `AF_INET` addresses and only configures IPv4 routes. IPv6 is not advertised as a working traffic mode.
 
 ## Inspecting a run
+
+**Container Logs** streams the output of the selected container live. Type in the filter box (case-insensitive) or click a quick filter such as `PREDICT`, `STEER`, `RTT=` (client) or `RECV` (server). **Jeda** freezes the view while the stream keeps running; the held lines appear on **Lanjutkan**. The view follows new lines only while it is scrolled to the bottom. The ns-3 containers (`sim`, `sim-1`, `sim-node-N`) print only the scenario they run; their packets are captured to `logs/<container>/trace_node_left.pcap` and `trace_node_right.pcap`.
 
 From the repository root, after pressing **Start Simulation**:
 

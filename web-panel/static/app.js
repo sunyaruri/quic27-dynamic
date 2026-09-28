@@ -10,8 +10,6 @@
   const state = {
     token: null,
     currentContainer: "client",
-    autoScroll: true,
-    logStreamEnabled: true, // Controls log polling - enabled by default
     statusInterval: null,
     logPollInterval: null,
     logSocket: null,
@@ -567,26 +565,15 @@
 
     if (result.success && result.data && result.data.logs) {
       const logs = result.data.logs;
-
-      // Only update if content changed
       if (logs !== lastLogContent) {
         lastLogContent = logs;
-        renderLogs(logs);
-        if (state.autoScroll) {
-          scrollToBottom();
-        }
+        window.logView.set(logs.split("\n").filter((line) => line.trim()));
       }
     } else if (result.data && result.data.error) {
       // Only show error once
       if (lastLogContent !== `ERROR: ${result.data.error}`) {
         lastLogContent = `ERROR: ${result.data.error}`;
-        if (elements.logContent) {
-          elements.logContent.innerHTML = "";
-          const div = document.createElement("div");
-          div.className = "log-line error";
-          div.textContent = `Error: ${result.data.error}`;
-          elements.logContent.appendChild(div);
-        }
+        window.logView.showError(result.data.error);
         addActivity(`Failed to load logs: ${result.data.error}`, "error");
       }
     }
@@ -595,8 +582,7 @@
   // Live logs are pushed over a WebSocket; 2 s polling is only the fallback if it drops.
   function startLogPolling() {
     stopLogPolling();
-    if (!state.token || !state.currentContainer || !state.logStreamEnabled)
-      return;
+    if (!state.token || !state.currentContainer) return;
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const socket = new WebSocket(
       `${protocol}//${window.location.host}/api/ws/logs/${state.currentContainer}?token=${state.token}`,
@@ -606,14 +592,13 @@
     socket.onmessage = (event) => {
       const msg = JSON.parse(event.data);
       if (msg.type !== "log") return;
-      appendLogLine(formatLogLine(msg.line));
-      if (state.autoScroll) scrollToBottom();
+      window.logView.push(formatLogLine(msg.line));
     };
     socket.onclose = () => {
       if (state.logSocket !== socket) return; // closed on purpose by stopLogPolling
       state.logSocket = null;
       state.logPollInterval = setInterval(() => {
-        if (state.token && state.currentContainer && state.logStreamEnabled) {
+        if (state.token && state.currentContainer) {
           loadLogs(state.currentContainer, 50);
         }
       }, 2000);
@@ -639,51 +624,8 @@
     return `${time.toLocaleTimeString("en-GB")}.${ms} ${line.slice(space + 1)}`;
   }
 
-  function renderLogs(logs) {
-    if (!elements.logContent) return;
-    elements.logContent.innerHTML = "";
-    if (!logs || logs.trim() === "") {
-      const div = document.createElement("div");
-      div.className = "log-line";
-      div.textContent = "Waiting for logs...";
-      div.style.color = "#666";
-      elements.logContent.appendChild(div);
-      return;
-    }
-    const lines = logs.split("\n");
-    lines.forEach((line) => {
-      if (line.trim()) {
-        const div = document.createElement("div");
-        div.className = "log-line";
-        div.textContent = line;
-        elements.logContent.appendChild(div);
-      }
-    });
-  }
-
-  function appendLogLine(line) {
-    if (!elements.logContent) return;
-    const div = document.createElement("div");
-    div.className = "log-line";
-    div.textContent = line;
-    elements.logContent.appendChild(div);
-
-    // Limit log lines
-    while (elements.logContent.children.length > 1000) {
-      elements.logContent.removeChild(elements.logContent.firstChild);
-    }
-  }
-
-  function scrollToBottom() {
-    if (elements.logContent) {
-      elements.logContent.scrollTop = elements.logContent.scrollHeight;
-    }
-  }
-
   function clearLogs() {
-    if (elements.logContent) {
-      elements.logContent.innerHTML = "";
-    }
+    window.logView.clear();
     lastLogContent = "";
   }
 
@@ -704,8 +646,6 @@
       logContainer: document.getElementById("log-container"),
       logContent: document.getElementById("log-content"),
       logClearBtn: document.getElementById("log-clear-btn"),
-      logScrollBtn: document.getElementById("log-scroll-btn"),
-      logStreamCheckbox: document.getElementById("log-stream-checkbox"),
       activityList: document.getElementById("activity-list"),
       toast: document.getElementById("toast"),
     };
@@ -748,11 +688,10 @@
         state.currentContainer = container;
         document.querySelectorAll(".log-tab").forEach((t) => t.classList.remove("active"));
         tab.classList.add("active");
+        window.logView.setContainer(container);
         clearLogs();
         loadLogs(container);
-        if (state.logStreamEnabled) {
-          startLogPolling();
-        }
+        startLogPolling();
       }
     });
 
@@ -760,33 +699,13 @@
     if (elements.logClearBtn) {
       elements.logClearBtn.addEventListener("click", clearLogs);
     }
-
-    // Log scroll button
-    if (elements.logScrollBtn) {
-      elements.logScrollBtn.addEventListener("click", () => {
-        state.autoScroll = !state.autoScroll;
-        elements.logScrollBtn.textContent = `Auto-scroll: ${state.autoScroll ? "ON" : "OFF"}`;
-      });
-    }
-
-    // Live refresh checkbox (was log stream checkbox)
-    if (elements.logStreamCheckbox) {
-      elements.logStreamCheckbox.checked = true; // Enable by default
-      elements.logStreamCheckbox.addEventListener("change", (e) => {
-        state.logStreamEnabled = e.target.checked;
-        if (state.logStreamEnabled) {
-          startLogPolling();
-        } else {
-          stopLogPolling();
-        }
-      });
-    }
   }
 
   // Initialize App
   function init() {
     initElements();
     initEventListeners();
+    window.logView.setContainer(state.currentContainer);
 
     // Check for existing session
     const savedToken = sessionStorage.getItem("token");

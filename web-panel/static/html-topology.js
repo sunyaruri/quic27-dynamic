@@ -228,7 +228,7 @@
           el(
             "span",
             "lane-meta",
-            `${plan.chain.length} sim node${extras ? ` · ${extras} tambahan` : ""}${off ? " · tidak dipakai client" : ""}`,
+            `${plan.chain.length} sim node${extras ? ` · ${extras} tambahan` : ""}`,
           ),
         );
         const add = el("button", "lane-add btn btn-ghost btn-small");
@@ -260,7 +260,8 @@
             ),
           );
           toggle.title = "ENABLE_4G: apakah client QUIC memakai jalur 4G";
-          toggle.append(input, el("span", "", "Dipakai client"));
+          input.setAttribute("aria-label", "Jalur 4G dipakai client QUIC (ENABLE_4G)");
+          toggle.append(input, el("span", "lane-switch-state", off ? "OFF" : "ON"));
           head.appendChild(toggle);
         }
         const row = el("div", "topo-lane-row");

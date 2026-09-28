@@ -158,10 +158,13 @@
     if (id !== state.selected && !editorValid()) return;
     state.selected = id;
     render();
+    // After the editor re-renders; scroll-margin-top keeps the heading clear of the sticky header.
     if (scroll)
-      document
-        .getElementById("config-panel")
-        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      requestAnimationFrame(() =>
+        document
+          .getElementById("config-panel")
+          ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+      );
   }
 
   function moveNode(id, direction) {
