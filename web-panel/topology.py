@@ -26,6 +26,7 @@ LANES = {
                  "base_right_ip": "193.167.6.2", "slot": 16},
 }
 MAX_EXTRA_PER_LANE = 6
+MAX_LABEL = 40
 NODE_ID = re.compile(r"sim-node-[1-9][0-9]*\Z")
 ARG = re.compile(r"--[a-z][a-z0-9_-]*(?:=[a-zA-Z0-9_.,/%:+-]+)?\Z")
 
@@ -39,15 +40,15 @@ def scenario_types(root: Path) -> list[dict]:
         if path.is_dir() and (path / f"{path.name}.cc").is_file()
         and (second / path.name / f"{path.name}.cc").is_file()
     )
-    return [{"id": name, "source_path": f"sim/scenarios/{name}/",
-             "source_path_cellular": f"sim-1/scenarios/{name}/"} for name in names]
+    return [{"id": name, "source_path": f"sim/scenarios/{name}/{name}.cc",
+             "source_path_cellular": f"sim-1/scenarios/{name}/{name}.cc"} for name in names]
 
 
 def default_topology() -> dict:
     return {"nodes": [
         {"id": "sim", "lane": "wifi", "command": "simple-p2p --delay=1ms --bandwidth=10Mbps --queue=2"},
         {"id": "sim-1", "lane": "cellular", "command": "simple-p2p --delay=1ms --bandwidth=50Mbps --queue=2"},
-    ]}
+    ], "enable_4g": True}
 
 
 def validate_topology(data: dict, root: Path) -> dict:
@@ -87,8 +88,17 @@ def validate_topology(data: dict, root: Path) -> dict:
         arguments &= set(re.findall(r'cmd\.AddValue\("([^"]+)"', source_cellular))
         if any(arg[2:].split("=", 1)[0] not in arguments for arg in parts[1:]):
             raise ValueError(f"Unknown scenario parameter for {node_id}")
-        result.append({"id": node_id, "lane": lane, "command": command})
-    return {"nodes": result}
+        label = node.get("label", "")
+        if not isinstance(label, str) or len(label) > MAX_LABEL or not label.isprintable():
+            raise ValueError(f"Invalid label for {node_id}")
+        entry = {"id": node_id, "lane": lane, "command": command}
+        if label.strip():
+            entry["label"] = label.strip()
+        result.append(entry)
+    enable_4g = data.get("enable_4g", True)
+    if not isinstance(enable_4g, bool):
+        raise ValueError("enable_4g must be true or false")
+    return {"nodes": result, "enable_4g": enable_4g}
 
 
 @lru_cache(maxsize=16)
@@ -128,6 +138,7 @@ def build_compose(root: Path, topology: dict) -> dict:
     services = compose["services"]
     client, server = services["client"], services["server"]
     client_env, server_env = _environment(client), _environment(server)
+    client_env["ENABLE_4G"] = "true" if topology["enable_4g"] else "false"
 
     for lane, spec in LANES.items():
         extras = [node for node in topology["nodes"] if node["lane"] == lane and node["id"] != spec["base"]]
@@ -198,8 +209,6 @@ def build_compose(root: Path, topology: dict) -> dict:
         server_env[f"{upper}_CLIENT_SUBNET"] = client_subnet
         if lane == "cellular":
             client_env["LOCAL_4G_IP"] = client_ip
-            if extras:
-                client_env["ENABLE_4G"] = "${ENABLE_4G:-true}"
         suffix = "a" if lane == "wifi" else "b"
         server["extra_hosts"] = [
             (entry.split(":", 1)[0] + ":" + client_ip)
