@@ -15,15 +15,6 @@
     statusInterval: null,
     logPollInterval: null,
     logSocket: null,
-    terminal: null, // xterm.js terminal instance
-    terminalSocket: null, // WebSocket for shell
-    terminalConnected: false,
-    // File logs state
-    currentFileLogType: "client",
-    fileLogAutoScroll: true,
-    fileLogAutoRefresh: true,
-    fileLogPollInterval: null,
-    lastFileLogContent: "",
     // Topology state
     networkTopology: null,
   };
@@ -51,16 +42,24 @@
     if (!elements.activityList) return;
     const item = document.createElement("div");
     item.className = `activity-item ${type}`;
-    item.innerHTML = `
-            <div class="activity-time">${formatTime(new Date().toISOString())}</div>
-            <div>${message}</div>
-        `;
+    const time = document.createElement("div");
+    time.className = "activity-time";
+    time.textContent = formatTime(new Date().toISOString());
+    const text = document.createElement("div");
+    text.className = "activity-text";
+    text.textContent = message;
+    item.append(time, text);
     elements.activityList.insertBefore(item, elements.activityList.firstChild);
 
     // Keep only last 50 items
     while (elements.activityList.children.length > 50) {
       elements.activityList.removeChild(elements.activityList.lastChild);
     }
+  }
+
+  function setButtonLabel(button, text) {
+    const label = button.querySelector("span");
+    (label || button).textContent = text;
   }
 
   function setConnectionStatus(connected) {
@@ -114,14 +113,11 @@
       elements.dashboardScreen.classList.remove("hidden");
       addActivity("Logged in successfully", "success");
       initTopology(); // Initialize topology diagram
-      initTerminal(); // Initialize terminal
       await window.topologyEditor?.load();
       await refreshStatus();
       startStatusPolling();
       loadLogs(state.currentContainer);
       startLogPolling();
-      loadFileLogs(state.currentFileLogType);
-      startFileLogPolling();
       return true;
     } else {
       elements.loginError.textContent = "Invalid password";
@@ -134,7 +130,6 @@
     sessionStorage.removeItem("token");
     stopStatusPolling();
     stopLogPolling();
-    disconnectTerminal(); // Clean up terminal connection
     elements.loginScreen.classList.remove("hidden");
     elements.dashboardScreen.classList.add("hidden");
   }
@@ -151,34 +146,23 @@
   }
 
   function renderStatus(containers) {
-    if (!elements.statusGrid) return;
-    elements.statusGrid.innerHTML = "";
-
-    containers.forEach((container) => {
-      const card = document.createElement("div");
-      card.className = `status-card ${container.status}`;
-
-      let ipHtml = "";
-      if (container.ip_addresses && container.ip_addresses.length > 0) {
-        ipHtml = '<div class="status-card-ips">';
-        container.ip_addresses.forEach((ip) => {
-          ipHtml += `<div class="status-card-ip">🌐 ${ip}</div>`;
-        });
-        ipHtml += "</div>";
-      }
-
-      card.innerHTML = `
-                <div class="status-card-name">${container.name}</div>
-                <div class="status-card-state">${container.state}</div>
-                ${container.id ? `<div class="status-card-id">ID: ${container.id}</div>` : ""}
-                ${ipHtml}
-            `;
-      elements.statusGrid.appendChild(card);
-    });
-
-    // Update topology with container status
+    renderSummary(containers);
     updateTopology(containers);
     syncContainerControls(containers);
+  }
+
+  function renderSummary(containers) {
+    if (!elements.simSummary) return;
+    const running = containers.filter((item) => item.state === "running").length;
+    const total = containers.length;
+    const stateName = running === 0 ? "idle" : running === total ? "running" : "partial";
+    const text = {
+      idle: "Simulasi tidak berjalan",
+      running: `Simulasi berjalan · ${running}/${total} container`,
+      partial: `Sebagian berjalan · ${running}/${total} container`,
+    };
+    elements.simSummary.textContent = text[stateName];
+    elements.simSummary.dataset.state = stateName;
   }
 
   function syncContainerControls(containers) {
@@ -196,62 +180,16 @@
         logTabs.appendChild(tab);
       }
     });
-    const terminal = elements.terminalContainer;
-    [...terminal.options].forEach(option => {
-      if (!names.has(option.value)) option.remove();
-    });
-    containers.forEach(container => {
-      if (![...terminal.options].some(option => option.value === container.name)) {
-        const option = document.createElement("option");
-        option.value = container.name;
-        option.textContent = container.name;
-        terminal.appendChild(option);
-      }
-    });
     if (!names.has(state.currentContainer)) state.currentContainer = "client";
   }
 
   // Topology functions
   function initTopology() {
-    console.log("initTopology() called");
-
-    // Prefer HTML-based topology
-    if (window.htmlTopologyInstance) {
-      console.log("Using existing HTML topology instance");
-      state.networkTopology = window.htmlTopologyInstance;
-      return;
-    }
-
-    if (typeof HTMLTopology !== "undefined") {
-      console.log("Creating new HTMLTopology instance");
-      state.networkTopology = new HTMLTopology();
-      return;
-    }
-
-    console.error("HTMLTopology class not found");
+    state.networkTopology = window.htmlTopologyInstance || null;
   }
 
   function updateTopology(containers) {
-    console.log(
-      "updateTopology() called with",
-      containers.length,
-      "containers",
-    );
-
-    // Use HTML topology instance
-    if (window.htmlTopologyInstance) {
-      console.log("Updating via HTML topology instance");
-      window.htmlTopologyInstance.update(containers);
-      return;
-    }
-
-    if (state.networkTopology && state.networkTopology.update) {
-      console.log("Updating via state instance");
-      state.networkTopology.update(containers);
-      return;
-    }
-
-    console.warn("No topology instance available for update");
+    (window.htmlTopologyInstance || state.networkTopology)?.update(containers);
   }
 
   function startStatusPolling() {
@@ -562,10 +500,10 @@
   // Simulation Control
   async function startSimulation() {
     elements.startBtn.disabled = true;
-    elements.startBtn.textContent = "Starting...";
+    setButtonLabel(elements.startBtn, "Starting...");
     if (!await window.topologyEditor?.save()) {
       elements.startBtn.disabled = false;
-      elements.startBtn.textContent = "Start Simulation";
+      setButtonLabel(elements.startBtn, "Start Simulation");
       return;
     }
 
@@ -592,7 +530,7 @@
     }
 
     elements.startBtn.disabled = false;
-    elements.startBtn.textContent = "Start Simulation";
+    setButtonLabel(elements.startBtn, "Start Simulation");
   }
 
   async function stopSimulation() {
@@ -601,7 +539,7 @@
     }
 
     elements.stopBtn.disabled = true;
-    elements.stopBtn.textContent = "Stopping...";
+    setButtonLabel(elements.stopBtn, "Stopping...");
 
     const result = await apiRequest("/api/stop", { method: "POST" });
 
@@ -617,7 +555,7 @@
     }
 
     elements.stopBtn.disabled = false;
-    elements.stopBtn.textContent = "Stop Simulation";
+    setButtonLabel(elements.stopBtn, "Stop");
   }
 
   // Log Management
@@ -749,97 +687,6 @@
     lastLogContent = "";
   }
 
-  // File Logs Functions
-  async function loadFileLogs(logType, tail = 100) {
-    const result = await apiRequest(`/api/file-logs/${logType}?tail=${tail}`);
-
-    if (result.success && result.data) {
-      const logs = result.data.logs || "";
-
-      // Only update if content changed
-      if (logs !== state.lastFileLogContent) {
-        state.lastFileLogContent = logs;
-        renderFileLogs(logs);
-
-        if (result.data.file_path) {
-          if (elements.fileLogInfo) {
-            elements.fileLogInfo.textContent = `File: ${result.data.file_path} | Lines: ${result.data.lines || 0}`;
-          }
-        }
-
-        if (state.fileLogAutoScroll) {
-          scrollFileLogToBottom();
-        }
-      }
-
-      if (result.data.message) {
-        if (elements.fileLogInfo) {
-          elements.fileLogInfo.textContent = result.data.message;
-        }
-      }
-    } else if (result.data && result.data.error) {
-      if (elements.fileLogContent) {
-        elements.fileLogContent.innerHTML = "";
-        const div = document.createElement("div");
-        div.className = "log-line error";
-        div.textContent = `Error: ${result.data.error}`;
-        elements.fileLogContent.appendChild(div);
-      }
-    }
-  }
-
-  function startFileLogPolling() {
-    stopFileLogPolling();
-    state.fileLogPollInterval = setInterval(() => {
-      if (state.token && state.currentFileLogType && state.fileLogAutoRefresh) {
-        loadFileLogs(state.currentFileLogType, 100);
-      }
-    }, 2000); // Poll every 2 seconds
-  }
-
-  function stopFileLogPolling() {
-    if (state.fileLogPollInterval) {
-      clearInterval(state.fileLogPollInterval);
-      state.fileLogPollInterval = null;
-    }
-  }
-
-  function renderFileLogs(logs) {
-    if (!elements.fileLogContent) return;
-    elements.fileLogContent.innerHTML = "";
-    if (!logs || logs.trim() === "") {
-      const div = document.createElement("div");
-      div.className = "log-line";
-      div.textContent = "Waiting for logs...";
-      div.style.color = "#666";
-      elements.fileLogContent.appendChild(div);
-      return;
-    }
-    const lines = logs.split("\n");
-    lines.forEach((line) => {
-      if (line.trim()) {
-        const div = document.createElement("div");
-        div.className = "log-line";
-        div.textContent = line;
-        elements.fileLogContent.appendChild(div);
-      }
-    });
-  }
-
-  function scrollFileLogToBottom() {
-    if (elements.fileLogContent) {
-      elements.fileLogContent.scrollTop = elements.fileLogContent.scrollHeight;
-    }
-  }
-
-  function clearFileLogs() {
-    if (elements.fileLogContent) {
-      elements.fileLogContent.innerHTML = "";
-    }
-    state.lastFileLogContent = "";
-  }
-
-  // Initialize Elements and Event Listeners
   function initElements() {
     elements = {
       loginScreen: document.getElementById("login-screen"),
@@ -849,7 +696,7 @@
       loginError: document.getElementById("login-error"),
       connectionStatus: document.getElementById("connection-status"),
       logoutBtn: document.getElementById("logout-btn"),
-      statusGrid: document.getElementById("status-grid"),
+      simSummary: document.getElementById("sim-summary"),
       refreshBtn: document.getElementById("refresh-btn"),
       startBtn: document.getElementById("start-btn"),
       stopBtn: document.getElementById("stop-btn"),
@@ -861,20 +708,6 @@
       logStreamCheckbox: document.getElementById("log-stream-checkbox"),
       activityList: document.getElementById("activity-list"),
       toast: document.getElementById("toast"),
-      terminalContainer: document.getElementById("terminal-container"),
-      terminalConnectBtn: document.getElementById("terminal-connect-btn"),
-      terminalDisconnectBtn: document.getElementById("terminal-disconnect-btn"),
-      terminalDiv: document.getElementById("terminal"),
-      // File log elements
-      fileLogTabs: document.querySelectorAll(".file-log-tab"),
-      fileLogContainer: document.getElementById("file-log-container"),
-      fileLogContent: document.getElementById("file-log-content"),
-      fileLogClearBtn: document.getElementById("file-log-clear-btn"),
-      fileLogScrollBtn: document.getElementById("file-log-scroll-btn"),
-      fileLogAutoRefreshCheckbox: document.getElementById(
-        "file-log-auto-refresh-checkbox",
-      ),
-      fileLogInfo: document.getElementById("file-log-info"),
     };
   }
 
@@ -948,167 +781,6 @@
         }
       });
     }
-
-    // Terminal buttons
-    if (elements.terminalConnectBtn) {
-      elements.terminalConnectBtn.addEventListener("click", connectTerminal);
-    }
-    if (elements.terminalDisconnectBtn) {
-      elements.terminalDisconnectBtn.addEventListener(
-        "click",
-        disconnectTerminal,
-      );
-    }
-
-    // File log tabs
-    elements.fileLogTabs.forEach((tab) => {
-      tab.addEventListener("click", () => {
-        const logType = tab.dataset.logType;
-        state.currentFileLogType = logType;
-        elements.fileLogTabs.forEach((t) => t.classList.remove("active"));
-        tab.classList.add("active");
-        clearFileLogs();
-        loadFileLogs(logType);
-        if (state.fileLogAutoRefresh) {
-          startFileLogPolling();
-        }
-      });
-    });
-
-    // File log clear button
-    if (elements.fileLogClearBtn) {
-      elements.fileLogClearBtn.addEventListener("click", clearFileLogs);
-    }
-
-    // File log scroll button
-    if (elements.fileLogScrollBtn) {
-      elements.fileLogScrollBtn.addEventListener("click", () => {
-        state.fileLogAutoScroll = !state.fileLogAutoScroll;
-        elements.fileLogScrollBtn.textContent = `Auto-scroll: ${state.fileLogAutoScroll ? "ON" : "OFF"}`;
-      });
-    }
-
-    // File log auto-refresh checkbox
-    if (elements.fileLogAutoRefreshCheckbox) {
-      elements.fileLogAutoRefreshCheckbox.checked = true;
-      elements.fileLogAutoRefreshCheckbox.addEventListener("change", (e) => {
-        state.fileLogAutoRefresh = e.target.checked;
-        if (state.fileLogAutoRefresh) {
-          startFileLogPolling();
-        } else {
-          stopFileLogPolling();
-        }
-      });
-    }
-  }
-
-  // Terminal Functions
-  function initTerminal() {
-    if (!elements.terminalDiv || state.terminal) return;
-
-    // Create xterm.js terminal
-    state.terminal = new Terminal({
-      cursorBlink: true,
-      theme: {
-        background: "#1a1a1a",
-        foreground: "#eaeaea",
-        cursor: "#eaeaea",
-      },
-      fontSize: 14,
-      fontFamily: "Courier New, monospace",
-      rows: 20,
-      cols: 80,
-    });
-
-    state.terminal.open(elements.terminalDiv);
-    state.terminal.writeln("Welcome to QUIC Simulator Shell");
-    state.terminal.writeln('Select a container and click "Connect" to start.');
-    state.terminal.writeln("");
-
-    // Register input handler ONCE - sends data to WebSocket when connected
-    state.terminal.onData((data) => {
-      if (
-        state.terminalSocket &&
-        state.terminalSocket.readyState === WebSocket.OPEN
-      ) {
-        state.terminalSocket.send(data);
-      }
-    });
-  }
-
-  function connectTerminal() {
-    const container = elements.terminalContainer.value;
-
-    if (!state.token) {
-      addActivity("Not logged in", "error");
-      return;
-    }
-
-    if (state.terminalConnected) {
-      disconnectTerminal();
-    }
-
-    // Initialize terminal if not already done
-    if (!state.terminal) {
-      initTerminal();
-    } else {
-      state.terminal.reset();
-      state.terminal.clear();
-    }
-
-    state.terminal.writeln(`Connecting to ${container}...`);
-
-    // Connect via WebSocket
-    const wsProtocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const wsUrl = `${wsProtocol}//${window.location.host}/api/ws/shell/${container}?token=${state.token}`;
-
-    try {
-      state.terminalSocket = new WebSocket(wsUrl);
-
-      state.terminalSocket.onopen = () => {
-        state.terminalConnected = true;
-        state.terminal.reset();
-        elements.terminalConnectBtn.disabled = true;
-        elements.terminalDisconnectBtn.disabled = false;
-        elements.terminalContainer.disabled = true;
-        addActivity(`Connected to ${container} shell`, "success");
-      };
-
-      state.terminalSocket.onmessage = (event) => {
-        // Direct raw text from server
-        state.terminal.write(event.data);
-      };
-
-      state.terminalSocket.onerror = (error) => {
-        state.terminal.writeln(
-          `\r\nConnection error. Make sure the container is running.\r\n`,
-        );
-      };
-
-      state.terminalSocket.onclose = () => {
-        state.terminalConnected = false;
-        elements.terminalConnectBtn.disabled = false;
-        elements.terminalDisconnectBtn.disabled = true;
-        elements.terminalContainer.disabled = false;
-      };
-    } catch (error) {
-      state.terminal.writeln(`\r\nFailed to connect: ${error.message}\r\n`);
-    }
-  }
-
-  function disconnectTerminal() {
-    if (state.terminalSocket) {
-      state.terminalSocket.close();
-      state.terminalSocket = null;
-    }
-    state.terminalConnected = false;
-    elements.terminalConnectBtn.disabled = false;
-    elements.terminalDisconnectBtn.disabled = true;
-    elements.terminalContainer.disabled = false;
-    if (state.terminal) {
-      state.terminal.writeln("\r\nDisconnected.");
-    }
-    addActivity("Terminal disconnected", "warning");
   }
 
   // Initialize App
@@ -1124,14 +796,11 @@
       if (elements.dashboardScreen)
         elements.dashboardScreen.classList.remove("hidden");
       initTopology(); // Initialize topology diagram
-      initTerminal(); // Initialize terminal
       window.topologyEditor?.load();
       refreshStatus();
       startStatusPolling();
       loadLogs(state.currentContainer);
       startLogPolling(); // Use polling instead of WebSocket
-      loadFileLogs(state.currentFileLogType);
-      startFileLogPolling();
     }
 
     // Handle visibility change
@@ -1139,11 +808,9 @@
       if (document.hidden) {
         stopStatusPolling();
         stopLogPolling();
-        stopFileLogPolling();
       } else if (state.token) {
         startStatusPolling();
         startLogPolling();
-        startFileLogPolling();
         refreshStatus();
       }
     });

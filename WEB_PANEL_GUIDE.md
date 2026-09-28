@@ -20,11 +20,11 @@ Set `WEB_PANEL_PASSWORD` in `web-panel/.env` before opening `http://localhost:80
 
 ## Editing the network topology
 
-The topology has two QUIC lanes: WiFi (`sim`) and 4G (`sim-1`). Choose a lane and a default **Scenario Type**, then click **Tambah Sim Node**. A new node appears before the lane's original simulator. Click any simulator card to jump to its manual settings. Every node has its own scenario and parameters. The scenario selector displays the source folder under `sim/scenarios/` or `sim-1/scenarios/`.
+The topology shows one client fanning out to two QUIC lanes, WiFi (`sim`) and 4G (`sim-1`), and joining again at one server. Each link is labelled with its Docker network and subnet, and turns green when both ends are running. Click **Tambah node** on a lane to add a `simple-p2p` node before the lane's original simulator. Click a simulator card (or its pill above the editor) to edit it. Every node has its own scenario and parameters, and the editor shows the scenario source file under `sim/scenarios/` or `sim-1/scenarios/`. **Nama tampilan** sets an optional display name (up to 40 characters); the container keeps its ID (`sim-node-N`), which is what the Container Logs tabs use.
 
-The up/down buttons change the order in which packets encounter extra nodes. **Simpan konfigurasi** stores the design in `logs/topology.json`. **Start Simulation** saves the design, generates `.active-compose.yml`, and recreates the containers. Extra nodes are real ns-3 simulator containers connected in series; client and server routes point through the resulting chain. The existing base simulators cannot be removed. Up to six additional nodes can be placed on each lane.
+The **Geser** buttons change the order in which packets encounter extra nodes. **Simpan** stores the design in `logs/topology.json`; a *Belum disimpan* badge marks unsaved edits. **Start Simulation** saves the design, generates `.active-compose.yml`, and recreates the containers. Extra nodes are real ns-3 simulator containers connected in series; client and server routes point through the resulting chain. The existing base simulators cannot be removed. Up to six additional nodes can be placed on each lane.
 
-Adding a 4G node enables the 4G QUIC probe by default. Set `ENABLE_4G=false` in the web-panel process environment if an experiment explicitly needs WiFi-only traffic.
+The **Dipakai client** switch on the 4G lane sets `ENABLE_4G` for the client and is saved in `logs/topology.json` (`enable_4g`, on by default). Turn it off for WiFi-only QUIC traffic; the 4G containers still run, the client just never probes or sends over the 4G path. The setting no longer depends on whether the 4G lane has extra nodes.
 
 The web panel uses **IPv4** for Docker networks and the QUIC endpoints. The endpoint program currently creates `AF_INET` addresses and only configures IPv4 routes. IPv6 is not advertised as a working traffic mode.
 
