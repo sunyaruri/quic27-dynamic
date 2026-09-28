@@ -30,7 +30,7 @@ The web panel uses **IPv4** for Docker networks and the QUIC endpoints. The endp
 
 ## Inspecting a run
 
-**Container Logs** streams the output of the selected container live. Type in the filter box (case-insensitive) or click a quick filter such as `PREDICT`, `STEER`, `RTT=` (client) or `RECV` (server). **Jeda** freezes the view while the stream keeps running; the held lines appear on **Lanjutkan**. The view follows new lines only while it is scrolled to the bottom. The ns-3 containers (`sim`, `sim-1`, `sim-node-N`) print only the scenario they run; their packets are captured to `logs/<container>/trace_node_left.pcap` and `trace_node_right.pcap`.
+**Container Logs** streams the output of the selected container live. The filter dropdown lists the categories that matter for the handover analysis, each with its line count: for the client LSTM predictions, steering decisions, 4G activation, per-record RTT, sent records, WiFi signal and tractor position, bytes per path, start-up configuration and errors; for the server received records, replies, throughput, closed connections and errors. **Jeda** freezes the view while the stream keeps running; the held lines appear on **Lanjutkan**. The view follows new lines only while it is scrolled to the bottom. The ns-3 containers (`sim`, `sim-1`, `sim-node-N`) print only the scenario they run; their packets are captured to `logs/<container>/trace_node_left.pcap` and `trace_node_right.pcap`.
 
 From the repository root, after pressing **Start Simulation**:
 

@@ -1016,9 +1016,6 @@ button.topo-node:focus-visible {
   cursor: pointer;
 }
 
-#config-panel {
-  scroll-margin-top: 76px;
-}
 .lane-switch-state {
   min-width: 26px;
   font-weight: 700;
@@ -1028,7 +1025,7 @@ button.topo-node:focus-visible {
   color: var(--text-3);
 }
 .log-filter {
-  width: 240px;
+  width: 280px;
   height: 30px;
   padding: 0 10px;
   background: var(--surface-2);
@@ -1043,35 +1040,6 @@ button.topo-node:focus-visible {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
-.log-presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 10px;
-}
-.log-presets:empty {
-  display: none;
-}
-.log-preset {
-  padding: 3px 9px;
-  background: transparent;
-  border: 1px dashed var(--border-strong);
-  border-radius: 6px;
-  color: var(--text-2);
-  font: 11.5px/1.4 var(--mono);
-  cursor: pointer;
-}
-.log-preset:hover {
-  color: var(--text);
-  border-color: var(--accent-2);
-}
-.log-preset[aria-pressed="true"] {
-  border-style: solid;
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--text);
-}
-.log-preset:focus-visible,
 #log-pause-btn:focus-visible {
   outline: 2px solid var(--accent-2);
   outline-offset: 2px;

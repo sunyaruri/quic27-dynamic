@@ -154,17 +154,10 @@
       );
   }
 
-  function select(id, { scroll = false } = {}) {
+  function select(id) {
     if (id !== state.selected && !editorValid()) return;
     state.selected = id;
     render();
-    // After the editor re-renders; scroll-margin-top keeps the heading clear of the sticky header.
-    if (scroll)
-      requestAnimationFrame(() =>
-        document
-          .getElementById("config-panel")
-          ?.scrollIntoView({ behavior: "smooth", block: "start" }),
-      );
   }
 
   function moveNode(id, direction) {
@@ -217,7 +210,7 @@
       lane,
       command: commandFor("simple-p2p", defaultsFor("simple-p2p")),
     });
-    select(id, { scroll: true });
+    select(id);
     announce(
       `${id} ditambah di jalur ${LANE_LABEL[lane]}. Simpan atau Start untuk menerapkan.`,
     );
@@ -508,7 +501,7 @@
 
   saveButton.addEventListener("click", save);
   document.addEventListener("topology:select", (event) =>
-    select(event.detail, { scroll: true }),
+    select(event.detail),
   );
   document.addEventListener("topology:add", (event) => addNode(event.detail));
   document.addEventListener("topology:toggle-4g", (event) => {

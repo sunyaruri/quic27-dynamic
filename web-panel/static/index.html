@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>QUIC27 · Network Simulator</title>
-    <link rel="stylesheet" href="/static/style.css?v=13" />
+    <link rel="stylesheet" href="/static/style.css?v=14" />
   </head>
   <body>
     <svg class="icon-sprite" aria-hidden="true">
@@ -226,14 +226,7 @@
               <button class="log-tab" data-container="sim-1">sim-1</button>
             </div>
             <div class="log-controls">
-              <input
-                type="search"
-                id="log-filter"
-                class="log-filter"
-                placeholder="Filter log… (mis. seq=12)"
-                aria-label="Filter log"
-                autocomplete="off"
-              />
+              <select id="log-filter" class="log-filter" aria-label="Filter log"></select>
               <button
                 id="log-pause-btn"
                 type="button"
@@ -247,7 +240,6 @@
               </button>
             </div>
           </div>
-          <div class="log-presets" id="log-presets" aria-label="Filter cepat"></div>
           <p class="log-note" id="log-note" hidden></p>
           <div class="log-container" id="log-container">
             <div class="log-content" id="log-content" role="log" aria-live="off"></div>
@@ -260,8 +252,8 @@
     </div>
 
     <script src="/static/html-topology.js?v=12"></script>
-    <script src="/static/log-view.js?v=1"></script>
+    <script src="/static/log-view.js?v=2"></script>
     <script src="/static/app.js?v=35"></script>
-    <script src="/static/topology-editor.js?v=3"></script>
+    <script src="/static/topology-editor.js?v=4"></script>
   </body>
 </html>

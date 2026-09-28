@@ -311,8 +311,11 @@ Docker Engine dan browser, termasuk saat simulasi berjalan.
      **menyala**. Akibatnya kedua jenis run tidak dapat dibandingkan secara adil.
    - Saat OFF, container 4G tetap berjalan; hanya client QUIC yang tidak memakai jalur 4G.
 6. **Container Logs.**
-   - Filter teks (tidak peka huruf besar/kecil) dan tombol filter cepat, mis. `PREDICT`, `STEER`,
-     `RTT=`, `path-bytes` untuk client serta `RECV`, `THROUGHPUT` untuk server.
+   - Dropdown filter berisi kategori yang relevan untuk analisis handover, lengkap dengan jumlah
+     barisnya. Client: prediksi LSTM, keputusan pindah jalur (steering), aktivasi jalur 4G, latensi
+     per record (RTT), record terkirim, sinyal WiFi dan posisi traktor, byte per jalur, konfigurasi
+     awal, serta error. Server: record diterima, balasan ke client, throughput, koneksi ditutup,
+     serta error. Pola tiap kategori mengikuti format `printf` di `agri_sensor.c`/`agri_gateway.c`.
    - Tombol **Jeda/Lanjutkan**: tampilan berhenti tetapi stream live tetap berjalan; baris baru
      ditampung dan muncul saat dilanjutkan.
    - Tampilan hanya ikut bergulir ke bawah jika pengguna sedang berada di posisi paling bawah.
@@ -327,7 +330,7 @@ Docker Engine dan browser, termasuk saat simulasi berjalan.
    Nilai dibaca dari `/proc/<pid>/net/dev` container di host (`web-panel/net_counters.py`), bukan
    lewat `docker exec`, sehingga `/api/status` tetap ringan.
 9. **Perbaikan lain:** header menempel di atas dengan ringkasan status simulasi dan tombol
-   Start/Stop; klik node menggulung ke panel Konfigurasi tanpa tertutup header; Activity Log memakai
+   Start/Stop; klik node hanya memilih node tanpa menggulung halaman; Activity Log memakai
    `textContent` (sebelumnya `innerHTML`, rawan XSS dari pesan error).
 10. **Uji end-to-end `diag/08-topology-chain.sh`.** Script menjalankan compose yang dibuat panel
     untuk beberapa topologi. Setiap node diberi delay berbeda, sehingga RTT ping satu jalur harus
@@ -361,6 +364,9 @@ Hasil `diag/08-topology-chain.sh` (seed 42, 60 ping per jalur, jendela QUIC 60 d
   self-check `log_lines.py` dan `net_counters.py` lulus.
 - Di browser (desktop dan lebar 400 px) sudah dicoba: tambah, geser, hapus, rename, simpan, switch
   4G, Start dari panel, filter dan jeda log. Tidak ada error di console.
+- Latensi panel diukur ulang dengan `web-panel/bench_latency.py` (20 detik per skenario): log sampai
+  ke browser lewat WebSocket dalam **1,9 ms** (p50; p95 4,5 ms); request lain saat 4 tab polling
+  status p95 3,8 ms (dulu 411 ms); `/api/status` p50 28,7 ms.
 
 Dengan hasil ini, butir 1–3 pada bagian "Yang masih kurang diuji" di atas sudah terverifikasi untuk
 scenario `simple-p2p`.
