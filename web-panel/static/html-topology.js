@@ -114,6 +114,8 @@
       this.container = document.querySelector(".topology-main-container");
       this.nodes = [];
       this.statuses = new Map();
+      this.samples = new Map();
+      this.rates = new Map();
       this.selected = null;
       this.signature = null;
       this.cards = new Map();
@@ -133,7 +135,30 @@
       this.statuses = new Map(
         (containers || []).map((item) => [item.name, item]),
       );
+      this.updateRates();
       this.applyStatuses();
+    }
+
+    // Packets per second from the change since the previous status poll.
+    updateRates() {
+      const now = performance.now();
+      this.statuses.forEach((item, name) => {
+        const packets = item.packets;
+        const previous = this.samples.get(name);
+        if (!packets) {
+          this.samples.delete(name);
+          this.rates.delete(name);
+          return;
+        }
+        const seconds = previous ? (now - previous.t) / 1000 : 0;
+        const rate = (key) => Math.round((packets[key] - previous[key]) / seconds);
+        if (seconds > 0.5 && packets.to_server >= previous.to_server && packets.to_client >= previous.to_client) {
+          this.rates.set(name, { to_server: rate("to_server"), to_client: rate("to_client") });
+        } else {
+          this.rates.delete(name);
+        }
+        this.samples.set(name, { ...packets, t: now });
+      });
     }
 
     setSelected(id) {
@@ -164,6 +189,14 @@
       const status = el("span", "topo-node-status");
       status.append(el("span", "status-dot"), el("span", "status-text"));
       card.append(head, el("span", "topo-node-sub", subtitle), status);
+      if (kind === "sim") {
+        const traffic = el("div", "topo-node-traffic");
+        traffic.hidden = true;
+        traffic.title =
+          "Paket yang masuk ke node ini: dari arah client (menuju server) dan dari arah server (menuju client). Dibaca dari counter interface eth0/eth1.";
+        traffic.append(el("span", "to-server"), el("span", "to-client"));
+        card.appendChild(traffic);
+      }
       const list = el("dl", "topo-node-ips");
       addresses.forEach(([label, ip]) =>
         list.append(el("dt", "", label), el("dd", "", ip)),
@@ -301,6 +334,24 @@
       return states.includes("stopped") ? "stopped" : "idle";
     }
 
+    showTraffic(traffic, name) {
+      const packets = this.statuses.get(name)?.packets;
+      traffic.hidden = !packets;
+      if (!packets) return;
+      const rate = this.rates.get(name);
+      [["to-server", "to_server", "→", "menuju server"], ["to-client", "to_client", "←", "menuju client"]].forEach(
+        ([className, key, arrow, label]) => {
+          const perSecond = rate ? rate[key] : null;
+          const span = traffic.querySelector(`.${className}`);
+          span.textContent = `${arrow} ${packets[key].toLocaleString("id-ID")}${perSecond === null ? "" : ` · ${perSecond}/s`}`;
+          span.setAttribute(
+            "aria-label",
+            `${packets[key]} paket ${label}${perSecond === null ? "" : `, ${perSecond} per detik`}`,
+          );
+        },
+      );
+    }
+
     linkClass(link) {
       const off = link.lane === "cellular" && this.enable4g === false;
       return `topo-link ${this.linkState(link)}${off ? " lane-off" : ""}`;
@@ -311,6 +362,8 @@
         const state = stateOf(this.statuses.get(name));
         card.dataset.state = state;
         card.querySelector(".status-text").textContent = STATE_TEXT[state];
+        const traffic = card.querySelector(".topo-node-traffic");
+        if (traffic) this.showTraffic(traffic, name);
       });
       this.paths.forEach(({ path, link }) =>
         path.setAttribute("class", this.linkClass(link)),

@@ -637,6 +637,20 @@ button.topo-node:focus-visible {
 .topo-node[data-state="stopped"] .status-dot {
   background: var(--stop);
 }
+.topo-node-traffic {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+.topo-node-traffic[hidden] {
+  display: none;
+}
+.topo-node[data-state="running"] .topo-node-traffic {
+  color: #6ee7b7;
+}
 .topo-node-ips {
   display: grid;
   grid-template-columns: auto 1fr;

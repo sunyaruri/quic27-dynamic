@@ -139,6 +139,8 @@ dosen tidak ada, jadi `picoquic-lstm/train.py` melatih pengganti: LSTM hidden 32
   container tetap `sim-node-N`. `static/html-topology.js` menggambar alamat IP rancangan (draft
   yang belum disimpan) dengan aturan yang sama seperti `build_compose` di `topology.py`; kalau
   skema alamat diubah, ubah keduanya.
+- Counter paket di kartu sim dibaca dari `/proc/<pid>/net/dev` container (`net_counters.py`), bukan
+  `docker exec`, supaya `/api/status` tetap murah. Panel harus jalan di host yang sama dengan Docker.
 - `diag/08-topology-chain.sh`: uji end-to-end rantai sim node (RTT ping = 2 × total delay, counter
   paket per node, data QUIC sampai, switch 4G). Pakai image yang ada, ±75 detik per kasus.
 - Keamanan: password default `quic123` (`.env.example`), `/api/debug` tanpa auth dan

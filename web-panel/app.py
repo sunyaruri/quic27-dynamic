@@ -42,6 +42,7 @@ from passlib.context import CryptContext
 from dotenv import load_dotenv
 
 from log_lines import iter_log_lines
+from net_counters import sim_packets
 from topology import load_topology, save_topology, scenario_types, write_compose
 
 # Load environment variables
@@ -155,6 +156,23 @@ async def require_auth(
 
 
 # Helper functions
+# ponytail: container id -> host pid, cleared wholesale when it grows; a pid is stable while the
+# container runs, so only a new container costs one inspect call.
+_pids: Dict[str, int] = {}
+
+
+def container_packets(container_id: str) -> Dict[str, int] | None:
+    """Packet counters of a running simulator container (see net_counters.py)."""
+    if container_id not in _pids:
+        if len(_pids) > 64:
+            _pids.clear()
+        try:
+            _pids[container_id] = docker_client.api.inspect_container(container_id)["State"]["Pid"]
+        except Exception:
+            return None
+    return sim_packets(_pids[container_id])
+
+
 def container_status(name: str, info: Dict[str, Any] | None) -> Dict[str, Any]:
     """Shape one entry of Docker's container list the way the frontend expects"""
     if info is None:
@@ -173,7 +191,7 @@ def container_status(name: str, info: Dict[str, Any] | None) -> Dict[str, Any]:
                 ip_addresses.append(f"{net['IPAddress']} (IPv4)")
             if net.get("GlobalIPv6Address"):
                 ip_addresses.append(f"{net['GlobalIPv6Address']} (IPv6)")
-    return {
+    status = {
         "name": name,
         "status": info["State"],
         "state": "running" if info["State"] == "running" else "stopped",
@@ -181,6 +199,9 @@ def container_status(name: str, info: Dict[str, Any] | None) -> Dict[str, Any]:
         "image": info["Image"],
         "ip_addresses": ip_addresses,
     }
+    if info["State"] == "running" and name not in ("client", "server"):
+        status["packets"] = container_packets(info["Id"])
+    return status
 
 
 def get_all_statuses() -> Dict[str, Any]:
