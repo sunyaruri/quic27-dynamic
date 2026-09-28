@@ -135,6 +135,12 @@ dosen tidak ada, jadi `picoquic-lstm/train.py` melatih pengganti: LSTM hidden 32
   simulasi dimulai. Sim node tambahan disusun seri sebelum `sim` atau `sim-1`; Compose, rute
   endpoint, dan rute ns-3 mengikuti urutan itu. Uji Docker langsung tetap diperlukan setelah
   perubahan topology karena lingkungan pengembangan tanpa Docker tidak bisa menjalankan trafik.
+- Tiap sim node boleh punya `label` (nama tampilan, ≤ 40 karakter) di `topology.json`; ID
+  container tetap `sim-node-N`. `static/html-topology.js` menggambar alamat IP rancangan (draft
+  yang belum disimpan) dengan aturan yang sama seperti `build_compose` di `topology.py`; kalau
+  skema alamat diubah, ubah keduanya.
+- `diag/08-topology-chain.sh`: uji end-to-end rantai sim node (RTT ping = 2 × total delay, counter
+  paket per node, data QUIC sampai, switch 4G). Pakai image yang ada, ±75 detik per kasus.
 - Keamanan: password default `quic123` (`.env.example`), `/api/debug` tanpa auth dan
   mengembalikan header Authorization, CORS `*` + credentials.
 - Dikerjakan anggota tim web (lihat alur di bawah) — cek ulang kode sebelum mengasumsikan fitur.
@@ -166,7 +172,7 @@ dosen tidak ada, jadi `picoquic-lstm/train.py` melatih pengganti: LSTM hidden 32
 |---|---|---|
 | `SCENARIO0` / `SCENARIO1` | — | Scenario untuk `sim` / `sim-1` |
 | `MODEL` | `/model/model.onnx` | Path model LSTM (mount `./model`) |
-| `ENABLE_4G` | `false` | Aktifkan jalur 4G di client |
+| `ENABLE_4G` | `false` | Aktifkan jalur 4G di client. Lewat web panel nilainya dari switch jalur 4G (`enable_4g` di `topology.json`, default `true`) |
 | `STEER_MODE` | `predictive` | `off` / `predictive` / `reactive` / `threshold` / `multipath` / `priority` / `lstmsched`; salah ketik diam-diam jadi `predictive` |
 | `SIM_TIME` | `300` | Durasi (detik) |
 | `SEED`, `MAX_SPEED`, `BULK` | — | Mobility/traffic |
