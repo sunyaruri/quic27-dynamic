@@ -271,3 +271,114 @@ perlu dijalankan di host yang memiliki Docker Engine dan Compose ≥ 2.36:
 
 Sampai pemeriksaan langsung tersebut lulus, perilaku trafik pada topologi dinamis dan
 kompatibilitas runtime dengan seluruh skenario tetap berstatus **belum terverifikasi**.
+
+
+---
+
+## Pembaruan 28 September 2026 — rombak tampilan panel dan uji topologi dinamis
+
+Bagian ini mencatat pekerjaan di branch `web/topology-ui`, yang bercabang dari `main` setelah
+PR #1 (topologi dinamis) di-merge (`f646c93`). Semua fitur di bawah diuji langsung di VM dengan
+Docker Engine dan browser, termasuk saat simulasi berjalan.
+
+### Rekap pekerjaan
+
+1. **Tampilan topologi dikembalikan ke bentuk graph.** Satu Client di kiri bercabang ke jalur
+   WiFi dan 4G, lalu bertemu lagi di satu Server di kanan. Sebelumnya Client dan Server digambar
+   dua kali (satu baris per jalur) sehingga bentuk multipath tidak terlihat.
+   - Garis antar node digambar dengan SVG: hijau bergerak jika kedua ujung *running*, merah jika
+     *stopped*, abu-abu putus-putus jika container belum dibuat.
+   - Setiap garis diberi label nama network Docker dan subnet-nya (mis. `leftnet0 193.167.0.0/24`).
+   - Setiap kartu menampilkan alamat IP sesuai jalurnya. Ini sekaligus memperbaiki bug lama: jalur
+     4G dulu menampilkan IP WiFi karena tampilan selalu mengambil IPv4 pertama.
+   - Tombol **Tambah node** ada di masing-masing jalur dan nonaktif jika jalur sudah berisi 6 node
+     tambahan. Jika jalur panjang, topologi menggulung ke samping tanpa melebarkan halaman.
+2. **Panel konfigurasi node dirombak.** Hanya node yang dipilih yang ditampilkan (pilih lewat kartu
+   topologi atau tombol pill di atas editor). Isinya: nama tampilan, scenario, path file sumber
+   scenario, parameter yang dikelompokkan menjadi *Link* (delay, bandwidth, queue) dan parameter
+   khusus scenario, serta pratinjau perintah ns-3. Tanda **Belum disimpan** muncul bila ada
+   perubahan. Node tambahan dapat digeser urutannya dan dihapus; `sim`/`sim-1` tetap menjadi hop
+   terakhir sebelum Server karena memegang jaringan `rightnet0`/`rightnet1` ke server.
+3. **Path scenario menunjuk ke file**, misalnya `sim/scenarios/simple-p2p/simple-p2p.cc`, bukan
+   hanya foldernya.
+4. **Rename node.** Setiap sim node dapat diberi nama tampilan (maks. 40 karakter), misalnya
+   "Tower 3G sawah". ID container tetap `sim-node-N` karena dipakai Docker, log, dan compose.
+   Backend menolak nama yang terlalu panjang atau berisi karakter kontrol.
+5. **Switch 4G (ON/OFF).** Nilai `ENABLE_4G` untuk client kini diatur eksplisit oleh switch di
+   jalur 4G dan disimpan sebagai `enable_4g` di `logs/topology.json` (default ON).
+   - *Temuan:* sebelumnya panel tidak mengatur `ENABLE_4G`, sehingga run tanpa node 4G tambahan
+     berjalan dengan 4G **mati**, sedangkan run dengan node 4G tambahan berjalan dengan 4G
+     **menyala**. Akibatnya kedua jenis run tidak dapat dibandingkan secara adil.
+   - Saat OFF, container 4G tetap berjalan; hanya client QUIC yang tidak memakai jalur 4G.
+6. **Container Logs.**
+   - Filter teks (tidak peka huruf besar/kecil) dan tombol filter cepat, mis. `PREDICT`, `STEER`,
+     `RTT=`, `path-bytes` untuk client serta `RECV`, `THROUGHPUT` untuk server.
+   - Tombol **Jeda/Lanjutkan**: tampilan berhenti tetapi stream live tetap berjalan; baris baru
+     ditampung dan muncul saat dilanjutkan.
+   - Tampilan hanya ikut bergulir ke bawah jika pengguna sedang berada di posisi paling bawah.
+   - Tab ns-3 (`sim`, `sim-1`, `sim-node-N`) memberi keterangan bahwa ns-3 hanya mencetak
+     scenario yang dipakai; paket direkam ke file pcap di `logs/<node>/`.
+7. **Tab File Logs dan Shell dihapus**, beserta endpoint `/api/file-logs` dan WebSocket shell.
+   File Logs mencari `client.log`/`server.log` yang hanya ditulis endpoint Go lama, sehingga selalu
+   kosong; isi yang sama sudah ada di Container Logs. Shell memberi akses shell ke container lewat
+   web dan tidak lagi dibutuhkan.
+8. **Counter paket per sim node.** Kartu setiap sim node yang berjalan menampilkan jumlah paket yang
+   masuk dari arah client (→, menuju server) dan dari arah server (←), beserta kecepatan per detik.
+   Nilai dibaca dari `/proc/<pid>/net/dev` container di host (`web-panel/net_counters.py`), bukan
+   lewat `docker exec`, sehingga `/api/status` tetap ringan.
+9. **Perbaikan lain:** header menempel di atas dengan ringkasan status simulasi dan tombol
+   Start/Stop; klik node menggulung ke panel Konfigurasi tanpa tertutup header; Activity Log memakai
+   `textContent` (sebelumnya `innerHTML`, rawan XSS dari pesan error).
+10. **Uji end-to-end `diag/08-topology-chain.sh`.** Script menjalankan compose yang dibuat panel
+    untuk beberapa topologi. Setiap node diberi delay berbeda, sehingga RTT ping satu jalur harus
+    sama dengan 2 × total delay node di jalur itu. Script juga membaca counter paket setiap node,
+    menghitung record QUIC yang sampai ke server, dan memeriksa switch 4G.
+
+### Hasil verifikasi
+
+Hasil `diag/08-topology-chain.sh` (seed 42, 60 ping per jalur, jendela QUIC 60 detik):
+
+| Topologi | Jalur yang dites | RTT ping (median) | Minimal seharusnya | Paket per node | Record QUIC | 4G di client |
+|---|---|---|---|---|---|---|
+| Tanpa node tambahan | WiFi: sim | 16,6 ms | 10 ms | sim 66 | 19 dari 20 | ON, 8.553 B |
+| | 4G: sim-1 | 59,8 ms | 50 ms | sim-1 63 | | |
+| Tanpa node, switch 4G OFF | WiFi: sim | 13,4 ms | 10 ms | sim 65 | 19/19 | OFF, 0 B |
+| +1 node WiFi | WiFi: sim-node-1 → sim | 60,3 ms | 50 ms | 66 / 67 | 19/19 | ON, 8.412 B |
+| +1 node 4G | 4G: sim-node-1 → sim-1 | 105,5 ms | 80 ms | 63 / 63 | 20/20 | ON, 9.577 B |
+| 2 WiFi + 1 4G (satu node diberi nama) | WiFi: sim-node-1 → sim-node-2 → sim | 99,8 ms | 90 ms | 62 / 62 / 63 | 19/19 | ON, 8.355 B |
+| | 4G: sim-node-3 → sim-1 | 90,0 ms | 80 ms | 63 / 63 | | |
+
+- Paket benar-benar melewati **setiap** node pada jalurnya: node di jalur yang di-ping meneruskan
+  seluruh ±60 paket, sedangkan node di jalur lain hanya menerima 0–5 paket (sisa trafik QUIC biasa).
+- Delay yang diatur pada tiap node benar-benar berlaku. Selisih +3 sampai +25 ms di atas angka
+  minimal berasal dari jitter VM (temuan 06).
+- Alamat IP yang digambar panel sama persis dengan hasil `build_compose` di backend.
+- Satu record yang tidak sampai pada kasus pertama kemungkinan masih di jalan saat jendela
+  pengamatan ditutup; pada topologi 3 hop WiFi, 3 dari 60 ping tidak dibalas.
+- Counter paket di kartu sama persis dengan nilai yang dibaca lewat `docker exec`; `/api/status`
+  34–64 ms dengan 5 container.
+- Delapan tes di `web-panel/test_topology.py` lulus, termasuk tes baru untuk nama node dan switch 4G;
+  self-check `log_lines.py` dan `net_counters.py` lulus.
+- Di browser (desktop dan lebar 400 px) sudah dicoba: tambah, geser, hapus, rename, simpan, switch
+  4G, Start dari panel, filter dan jeda log. Tidak ada error di console.
+
+Dengan hasil ini, butir 1–3 pada bagian "Yang masih kurang diuji" di atas sudah terverifikasi untuk
+scenario `simple-p2p`.
+
+### Temuan baru
+
+- **ns-3 tidak mencetak log per paket.** Image dibangun dengan `--build-profile=release`, sehingga
+  makro `NS_LOG` terbuang saat kompilasi, dan `simple-p2p` tidak memakai `std::cout`. Scenario lain
+  seperti `wifi-outage` mencetak event-nya sendiri. Karena itu trafik node ditampilkan lewat counter
+  paket, bukan log.
+- **Membuat ulang container `client` saja saat `sim` masih berjalan memutus koneksi.** Server menerima
+  koneksi baru tetapi tidak pernah mendapat data (`records=0`), kemungkinan karena ns-3 masih memakai
+  alamat MAC container client yang lama. Tombol Start di panel aman karena selalu menghentikan
+  semua container dulu; masalah ini hanya muncul bila menjalankan `docker compose up` sebagian.
+
+### Yang masih belum diuji
+
+- Topologi berantai dengan scenario selain `simple-p2p` (mis. `wifi-outage`, `drop-rate`).
+- IPv6 (sengaja tidak dipakai).
+- Urutan node belum bisa diatur dengan drag & drop; urutan diubah lewat tombol Geser di panel
+  Konfigurasi.
